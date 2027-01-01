@@ -96,6 +96,19 @@ void main() {
       });
       expect(mapUrl?.isValid, isTrue);
       expect(mapUrl?.type, SduiActionType.externalUrl);
+
+      final wa = SduiAction.parse('whatsapp:+967 771-234-567');
+      expect(wa?.isValid, isTrue);
+      expect(wa?.type, SduiActionType.whatsapp);
+      expect(wa?.value, '967771234567');
+
+      final waMap = SduiAction.parse(<String, dynamic>{
+        'action_type': 'whatsapp',
+        'target': '+967770000000',
+      });
+      expect(waMap?.isValid, isTrue);
+      expect(waMap?.type, SduiActionType.whatsapp);
+      expect(waMap?.value, '967770000000');
     });
 
     test('rejects unsafe schemes, http links, path traversal, and invalid phones', () {

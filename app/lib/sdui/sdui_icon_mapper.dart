@@ -89,6 +89,12 @@ IconData mapSduiIcon(
     case 'location_on':
     case 'location_on_rounded':
       return Icons.location_on_outlined;
+    case 'shopping_bag':
+    case 'shopping_bag_rounded':
+      return Icons.shopping_bag_outlined;
+    case 'restaurant_menu':
+    case 'restaurant_menu_rounded':
+      return Icons.restaurant_menu_outlined;
     case 'open_in_new':
     case 'open_in_new_rounded':
       return Icons.open_in_new_outlined;

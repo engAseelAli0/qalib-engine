@@ -55,6 +55,18 @@ class SduiActionHandler {
         }
         return launched;
 
+      case SduiActionType.whatsapp:
+        final waUri = Uri.parse('https://wa.me/${action.value}');
+        final launched = await _safeLaunch(waUri);
+        if (!launched && context.mounted) {
+          _showFeedback(
+            context,
+            'تعذر فتح واتساب للرقم ${action.value}',
+            isError: true,
+          );
+        }
+        return launched;
+
       case SduiActionType.externalUrl:
         final uri = Uri.tryParse(action.value);
         if (uri == null || uri.scheme.toLowerCase() != 'https') {

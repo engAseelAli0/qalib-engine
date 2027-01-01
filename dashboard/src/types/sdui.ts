@@ -9,6 +9,14 @@ export interface Tenant {
   role?: TenantRole
 }
 
+export interface TenantMember {
+  id: string
+  tenant_id: string
+  user_id: string
+  email: string
+  role: TenantRole
+}
+
 export interface NavigationTab {
   route_key: string
   label: string
@@ -34,8 +42,14 @@ export interface ThemeJson {
   border_radius?: number
   radius?: number
   primary?: string
+  secondary?: string
+  accent?: string
   background?: string
   surface?: string
+  contact_phone?: string
+  contact_whatsapp?: string
+  contact_address?: string
+  description?: string
   colors?: ThemeColors
 }
 
@@ -66,12 +80,20 @@ export interface TenantConfig {
 
 export type SduiBlockType =
   | 'hero_banner'
-  | 'grid_actions'
+  | 'banner_slider'
+  | 'text_block'
+  | 'card_list'
+  | 'searchable_list'
+  | 'action_buttons'
+  | 'form'
   | 'info_card'
+  | 'spacer'
+  | 'divider'
+  // Legacy aliases kept for full backward compatibility
+  | 'grid_actions'
   | 'list_items'
   | 'dynamic_form'
   | 'button'
-  | 'spacer'
 
 export interface SduiBlock {
   id: string
@@ -96,11 +118,14 @@ export interface ScreenRecord {
   updated_at: string
 }
 
+export type SubmissionStatus = 'new' | 'in_progress' | 'completed'
+
 export interface ScreenSubmission {
   id: string
   tenant_id: string
   screen_id: string
   payload: Record<string, unknown>
+  status: SubmissionStatus
   created_at: string
   screen?: {
     route_key: string
@@ -108,14 +133,29 @@ export interface ScreenSubmission {
   } | null
 }
 
-export type DashboardSection = 'screens' | 'config' | 'submissions' | 'tenants'
+export type DashboardSection =
+  | 'screens'
+  | 'config'
+  | 'submissions'
+  | 'members'
+  | 'tenants'
+
+export type AppTemplateId =
+  | 'clinic'
+  | 'institute'
+  | 'store'
+  | 'restaurant'
+  | 'blank'
 
 export interface NormalizedTheme {
   primary: string
+  secondary: string
+  accent: string
   background: string
   surface: string
   textPrimary: string
   textSecondary: string
   radius: number
   direction: 'rtl' | 'ltr'
+  fontFamily: string
 }

@@ -3,31 +3,41 @@ import type { Session } from '@supabase/supabase-js'
 import { Loader2 } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import {
+  addTenantMember,
   createScreen,
-  createTenant,
+  createTenantWithWizard,
   deleteScreen,
   fetchMemberTenants,
   fetchTenantConfig,
+  fetchTenantMembers,
   fetchTenantScreens,
   fetchTenantSubmissions,
   publishScreen,
+  removeTenantMember,
   saveScreenDraft,
   saveTenantConfig,
+  updateSubmissionStatus,
+  updateTenantMemberRole,
 } from './lib/api'
 import type {
+  AppTemplateId,
   DashboardSection,
   ScreenRecord,
   ScreenSubmission,
+  SubmissionStatus,
   Tenant,
   TenantConfig,
+  TenantMember,
+  TenantRole,
 } from './types/sdui'
 import { AuthScreen } from './components/AuthScreen'
 import { AppShell } from './components/AppShell'
-import { CreateTenantModal } from './components/CreateTenantModal'
+import { NewAppWizardModal } from './components/NewAppWizardModal'
 import { TenantManagerView } from './components/TenantManagerView'
 import { ConfigEditorView } from './components/ConfigEditorView'
 import { ScreenBuilderView } from './components/ScreenBuilderView'
 import { SubmissionsView } from './components/SubmissionsView'
+import { TeamMembersView } from './components/TeamMembersView'
 import { ToastStack, type ToastItem, type ToastVariant } from './components/Toast'
 
 const LAST_TENANT_STORAGE_KEY = 'qalib_dashboard_last_tenant_id'
@@ -40,11 +50,12 @@ export default function App() {
   const [tenantsLoading, setTenantsLoading] = useState(false)
   const [activeTenantId, setActiveTenantId] = useState<string | null>(null)
   const [activeSection, setActiveSection] = useState<DashboardSection>('screens')
-  const [createTenantOpen, setCreateTenantOpen] = useState(false)
+  const [wizardOpen, setWizardOpen] = useState(false)
 
   const [config, setConfig] = useState<TenantConfig | null>(null)
   const [screens, setScreens] = useState<ScreenRecord[]>([])
   const [submissions, setSubmissions] = useState<ScreenSubmission[]>([])
+  const [members, setMembers] = useState<TenantMember[]>([])
   const [tenantDataLoading, setTenantDataLoading] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
 
@@ -62,11 +73,8 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id))
   }, [])
 
-  // Subscribe to Supabase Auth session
   useEffect(() => {
-    if (!supabase || !isSupabaseConfigured) {
-      return
-    }
+    if (!supabase || !isSupabaseConfigured) return
 
     let mounted = true
     supabase.auth.getSession().then(({ data }) => {
@@ -85,7 +93,6 @@ export default function App() {
     }
   }, [])
 
-  // Load tenants for logged-in member
   const loadTenants = useCallback(
     async (userId: string) => {
       setTenantsLoading(true)
@@ -97,9 +104,7 @@ export default function App() {
         const preferred =
           list.find((t) => t.id === stored)?.id ?? list[0]?.id ?? null
         setActiveTenantId(preferred)
-        if (!preferred) {
-          setActiveSection('tenants')
-        }
+        if (!preferred) setActiveSection('tenants')
       } catch (err) {
         pushToast(
           err instanceof Error ? err.message : 'تعذر تحميل قائمة التطبيقات.',
@@ -121,22 +126,24 @@ export default function App() {
       setConfig(null)
       setScreens([])
       setSubmissions([])
+      setMembers([])
     }
   }, [session?.user?.id, loadTenants])
 
-  // Load active tenant data (config, screens, submissions)
   const loadTenantData = useCallback(
     async (tenantId: string) => {
       setTenantDataLoading(true)
       try {
-        const [cfg, scrs, subs] = await Promise.all([
+        const [cfg, scrs, subs, mems] = await Promise.all([
           fetchTenantConfig(tenantId),
           fetchTenantScreens(tenantId),
           fetchTenantSubmissions(tenantId),
+          fetchTenantMembers(tenantId),
         ])
         setConfig(cfg)
         setScreens(scrs)
         setSubmissions(subs)
+        setMembers(mems)
       } catch (err) {
         pushToast(
           err instanceof Error ? err.message : 'تعذر تحميل بيانات التطبيق.',
@@ -163,12 +170,24 @@ export default function App() {
     await supabase.auth.signOut()
   }
 
-  async function handleCreateTenant(params: { slug: string; name: string }) {
-    const created = await createTenant(params)
+  async function handleCreateTenantWizard(params: {
+    slug: string
+    name: string
+    description?: string
+    logoUrl?: string | null
+    primaryColor: string
+    secondaryColor: string
+    accentColor: string
+    backgroundColor: string
+    surfaceColor: string
+    fontFamily: string
+    templateId: AppTemplateId
+  }) {
+    const created = await createTenantWithWizard(params)
     setTenants((prev) => [...prev, created])
     setActiveTenantId(created.id)
     setActiveSection('screens')
-    pushToast(`تم إنشاء التطبيق "${created.name}" بنجاح.`, 'success')
+    pushToast(`تم إنشاء التطبيق "${created.name}" وتجهيز شاشاته بنجاح.`, 'success')
   }
 
   if (authLoading) {
@@ -214,7 +233,7 @@ export default function App() {
           setHasUnsavedChanges(false)
           setActiveTenantId(id)
         }}
-        onOpenCreateTenant={() => setCreateTenantOpen(true)}
+        onOpenCreateTenant={() => setWizardOpen(true)}
         onLogout={handleLogout}
       >
         {activeSection === 'tenants' || !activeTenant ? (
@@ -226,7 +245,7 @@ export default function App() {
               setActiveTenantId(id)
               setActiveSection('screens')
             }}
-            onOpenCreateModal={() => setCreateTenantOpen(true)}
+            onOpenCreateModal={() => setWizardOpen(true)}
           />
         ) : activeSection === 'config' ? (
           <ConfigEditorView
@@ -263,10 +282,71 @@ export default function App() {
               try {
                 const fresh = await fetchTenantSubmissions(activeTenant.id)
                 setSubmissions(fresh)
-                pushToast('تم تحديث قائمة الإرسالات.', 'info')
+                pushToast('تم تحديث صندوق الطلبات.', 'info')
               } catch (err) {
                 pushToast(
-                  err instanceof Error ? err.message : 'تعذر تحديث الإرسالات.',
+                  err instanceof Error ? err.message : 'تعذر تحديث الطلبات.',
+                  'error',
+                )
+              }
+            }}
+            onUpdateStatus={async (id: string, status: SubmissionStatus) => {
+              try {
+                await updateSubmissionStatus(id, status)
+                setSubmissions((prev) =>
+                  prev.map((s) => (s.id === id ? { ...s, status } : s)),
+                )
+                pushToast('تم تحديث حالة الطلب.', 'success')
+              } catch (err) {
+                pushToast(
+                  err instanceof Error ? err.message : 'تعذر تحديث حالة الطلب.',
+                  'error',
+                )
+              }
+            }}
+          />
+        ) : activeSection === 'members' ? (
+          <TeamMembersView
+            members={members}
+            currentUserId={session.user.id}
+            currentUserRole={activeTenant.role}
+            loading={tenantDataLoading}
+            onAddMember={async ({ identifier, role }) => {
+              const added = await addTenantMember({
+                tenantId: activeTenant.id,
+                identifier,
+                role,
+              })
+              setMembers((prev) => {
+                const exists = prev.some((m) => m.id === added.id)
+                return exists
+                  ? prev.map((m) => (m.id === added.id ? added : m))
+                  : [...prev, added]
+              })
+              pushToast(`تمت إضافة ${added.email} بنجاح.`, 'success')
+            }}
+            onUpdateRole={async (memberId: string, role: TenantRole) => {
+              try {
+                await updateTenantMemberRole(memberId, role)
+                setMembers((prev) =>
+                  prev.map((m) => (m.id === memberId ? { ...m, role } : m)),
+                )
+                pushToast('تم تحديث صلاحية العضو.', 'success')
+              } catch (err) {
+                pushToast(
+                  err instanceof Error ? err.message : 'تعذر تحديث الصلاحية.',
+                  'error',
+                )
+              }
+            }}
+            onRemoveMember={async (memberId: string) => {
+              try {
+                await removeTenantMember(memberId)
+                setMembers((prev) => prev.filter((m) => m.id !== memberId))
+                pushToast('تمت إزالة العضو من التطبيق.', 'info')
+              } catch (err) {
+                pushToast(
+                  err instanceof Error ? err.message : 'تعذر إزالة العضو.',
                   'error',
                 )
               }
@@ -274,15 +354,17 @@ export default function App() {
           />
         ) : (
           <ScreenBuilderView
+            tenantId={activeTenant.id}
             config={config}
             screens={screens}
             loading={tenantDataLoading}
             onDirtyChange={setHasUnsavedChanges}
-            onCreateScreen={async ({ routeKey, title }) => {
+            onCreateScreen={async ({ routeKey, title, initialPayload }) => {
               const created = await createScreen({
                 tenantId: activeTenant.id,
                 routeKey,
                 title,
+                initialPayload,
               })
               setScreens((prev) => [...prev, created])
               pushToast(`تم إنشاء الشاشة /${created.route_key}`, 'success')
@@ -331,14 +413,38 @@ export default function App() {
                 )
               }
             }}
+            onSetHomeScreen={async (routeKey) => {
+              if (!config) return
+              try {
+                const updated = await saveTenantConfig({
+                  tenantId: activeTenant.id,
+                  appTitle: config.app_title,
+                  logoUrl: config.logo_url,
+                  themeJson: config.theme_json,
+                  navigationJson: {
+                    ...config.navigation_json,
+                    initial_route: routeKey,
+                  },
+                  featureFlags: config.feature_flags,
+                  currentVersion: config.version,
+                })
+                setConfig(updated)
+                pushToast(`تم تعيين /${routeKey} كشاشة رئيسية.`, 'success')
+              } catch (err) {
+                pushToast(
+                  err instanceof Error ? err.message : 'تعذر تعيين الشاشة الرئيسية.',
+                  'error',
+                )
+              }
+            }}
           />
         )}
       </AppShell>
 
-      <CreateTenantModal
-        open={createTenantOpen}
-        onClose={() => setCreateTenantOpen(false)}
-        onCreate={handleCreateTenant}
+      <NewAppWizardModal
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        onCreate={handleCreateTenantWizard}
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />

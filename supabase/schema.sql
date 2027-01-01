@@ -59,15 +59,21 @@ CREATE TABLE IF NOT EXISTS public.screens (
     UNIQUE (tenant_id, route_key)
 );
 
--- 1.5 Screen Submissions (end-user dynamic_form submissions)
+-- 1.5 Screen Submissions (end-user dynamic_form / form submissions)
 CREATE TABLE IF NOT EXISTS public.screen_submissions (
     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id  uuid        NOT NULL REFERENCES public.tenants(id) ON DELETE CASCADE,
     screen_id  uuid        NOT NULL REFERENCES public.screens(id) ON DELETE CASCADE,
     payload    jsonb       NOT NULL DEFAULT '{}'::jsonb
                            CHECK (pg_column_size(payload) <= 65536),
+    status     text        NOT NULL DEFAULT 'new'
+                           CHECK (status IN ('new', 'in_progress', 'completed')),
     created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.screen_submissions
+    ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'new'
+    CHECK (status IN ('new', 'in_progress', 'completed'));
 
 -- ============================================================================
 -- 2. INDEXES
@@ -171,7 +177,7 @@ GRANT SELECT ON public.tenants, public.tenant_configs, public.screens TO anon, a
 GRANT INSERT ON public.screen_submissions TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.tenant_members TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.tenants, public.tenant_configs, public.screens TO authenticated;
-GRANT SELECT ON public.screen_submissions TO authenticated;
+GRANT SELECT, UPDATE ON public.screen_submissions TO authenticated;
 
 -- ============================================================================
 -- 6. ROW LEVEL SECURITY (RLS)
@@ -497,3 +503,195 @@ $$;
 
 REVOKE ALL ON FUNCTION public.create_tenant_with_owner(text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.create_tenant_with_owner(text, text) TO authenticated;
+
+-- ============================================================================
+-- 8. SUBMISSIONS STATUS UPDATE POLICY (Authenticated Tenant Members)
+-- ============================================================================
+
+DROP POLICY IF EXISTS "Members can update own tenant submission status" ON public.screen_submissions;
+CREATE POLICY "Members can update own tenant submission status"
+    ON public.screen_submissions
+    FOR UPDATE
+    TO authenticated
+    USING (public.has_tenant_role(tenant_id, ARRAY['owner', 'admin', 'editor']))
+    WITH CHECK (public.has_tenant_role(tenant_id, ARRAY['owner', 'admin', 'editor']));
+
+-- ============================================================================
+-- 9. TEAM MEMBERS MANAGEMENT RPCs (Email / User ID lookup via auth.users)
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.list_tenant_members(p_tenant_id uuid)
+RETURNS TABLE (
+    id         uuid,
+    tenant_id  uuid,
+    user_id    uuid,
+    email      text,
+    role       text
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+    SELECT
+        tm.id,
+        tm.tenant_id,
+        tm.user_id,
+        COALESCE(u.email, tm.user_id::text) AS email,
+        tm.role
+    FROM public.tenant_members tm
+    LEFT JOIN auth.users u ON u.id = tm.user_id
+    WHERE tm.tenant_id = p_tenant_id
+      AND public.is_tenant_member(p_tenant_id)
+    ORDER BY
+        CASE tm.role
+            WHEN 'owner'  THEN 1
+            WHEN 'admin'  THEN 2
+            WHEN 'editor' THEN 3
+            ELSE 4
+        END,
+        email ASC;
+$$;
+
+CREATE OR REPLACE FUNCTION public.add_tenant_member_by_identifier(
+    p_tenant_id  uuid,
+    p_identifier text,
+    p_role       text DEFAULT 'editor'
+)
+RETURNS TABLE (
+    id         uuid,
+    tenant_id  uuid,
+    user_id    uuid,
+    email      text,
+    role       text
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+    v_clean      text := lower(trim(p_identifier));
+    v_target_uid uuid;
+    v_email      text;
+    v_member_id  uuid;
+BEGIN
+    IF NOT public.has_tenant_role(p_tenant_id, ARRAY['owner', 'admin']) THEN
+        RAISE EXCEPTION 'PERMISSION_DENIED: Only owners or admins can manage members';
+    END IF;
+
+    IF p_role NOT IN ('owner', 'admin', 'editor', 'viewer') THEN
+        RAISE EXCEPTION 'INVALID_ROLE: Role must be owner, admin, editor, or viewer';
+    END IF;
+
+    IF v_clean ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        SELECT u.id, u.email INTO v_target_uid, v_email
+        FROM auth.users u
+        WHERE u.id = v_clean::uuid
+        LIMIT 1;
+    ELSE
+        SELECT u.id, u.email INTO v_target_uid, v_email
+        FROM auth.users u
+        WHERE lower(u.email) = v_clean
+        LIMIT 1;
+    END IF;
+
+    IF v_target_uid IS NULL THEN
+        RAISE EXCEPTION 'USER_NOT_FOUND: No registered Auth user found for this email or ID';
+    END IF;
+
+    INSERT INTO public.tenant_members (tenant_id, user_id, role)
+    VALUES (p_tenant_id, v_target_uid, p_role)
+    ON CONFLICT (tenant_id, user_id) DO UPDATE
+    SET role = EXCLUDED.role
+    RETURNING tenant_members.id INTO v_member_id;
+
+    RETURN QUERY
+    SELECT v_member_id, p_tenant_id, v_target_uid, COALESCE(v_email, v_target_uid::text), p_role;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.list_tenant_members(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_tenant_members(uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION public.add_tenant_member_by_identifier(uuid, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.add_tenant_member_by_identifier(uuid, text, text) TO authenticated;
+
+-- ============================================================================
+-- 10. SUPABASE STORAGE BUCKET: tenant-assets (Public Read, Member-Scoped Write)
+-- ============================================================================
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+    'tenant-assets',
+    'tenant-assets',
+    true,
+    5242880,
+    ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml']
+)
+ON CONFLICT (id) DO UPDATE
+SET
+    public             = true,
+    file_size_limit    = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+CREATE OR REPLACE FUNCTION public.can_manage_tenant_asset(p_object_name text)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_prefix text;
+BEGIN
+    v_prefix := split_part(p_object_name, '/', 1);
+    IF v_prefix !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RETURN false;
+    END IF;
+    RETURN public.has_tenant_role(v_prefix::uuid, ARRAY['owner', 'admin', 'editor']);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.can_manage_tenant_asset(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.can_manage_tenant_asset(text) TO authenticated;
+
+DROP POLICY IF EXISTS "Public can read tenant assets" ON storage.objects;
+CREATE POLICY "Public can read tenant assets"
+    ON storage.objects
+    FOR SELECT
+    TO anon, authenticated
+    USING (bucket_id = 'tenant-assets');
+
+DROP POLICY IF EXISTS "Tenant members can upload tenant assets" ON storage.objects;
+CREATE POLICY "Tenant members can upload tenant assets"
+    ON storage.objects
+    FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        bucket_id = 'tenant-assets'
+        AND public.can_manage_tenant_asset(name)
+    );
+
+DROP POLICY IF EXISTS "Tenant members can update tenant assets" ON storage.objects;
+CREATE POLICY "Tenant members can update tenant assets"
+    ON storage.objects
+    FOR UPDATE
+    TO authenticated
+    USING (
+        bucket_id = 'tenant-assets'
+        AND public.can_manage_tenant_asset(name)
+    )
+    WITH CHECK (
+        bucket_id = 'tenant-assets'
+        AND public.can_manage_tenant_asset(name)
+    );
+
+DROP POLICY IF EXISTS "Tenant members can delete tenant assets" ON storage.objects;
+CREATE POLICY "Tenant members can delete tenant assets"
+    ON storage.objects
+    FOR DELETE
+    TO authenticated
+    USING (
+        bucket_id = 'tenant-assets'
+        AND public.can_manage_tenant_asset(name)
+    );

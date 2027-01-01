@@ -4,6 +4,7 @@ import {
   LayoutTemplate,
   SlidersHorizontal,
   Inbox,
+  Users,
   Building2,
   LogOut,
   Plus,
@@ -31,9 +32,10 @@ const NAV_ITEMS: {
   label: string
   icon: typeof LayoutTemplate
 }[] = [
-  { id: 'screens', label: 'محرر الشاشات', icon: LayoutTemplate },
-  { id: 'config', label: 'المظهر والإعدادات', icon: SlidersHorizontal },
-  { id: 'submissions', label: 'إرسالات النماذج', icon: Inbox },
+  { id: 'screens', label: 'باني الشاشات', icon: LayoutTemplate },
+  { id: 'config', label: 'الهوية والتنقل', icon: SlidersHorizontal },
+  { id: 'submissions', label: 'صندوق الطلبات', icon: Inbox },
+  { id: 'members', label: 'الأعضاء والصلاحيات', icon: Users },
   { id: 'tenants', label: 'التطبيقات', icon: Building2 },
 ]
 

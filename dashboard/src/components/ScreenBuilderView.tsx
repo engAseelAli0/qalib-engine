@@ -8,15 +8,20 @@ import {
   ArrowUp,
   ArrowDown,
   Trash2,
+  Copy,
+  Home,
   ChevronDown,
   ChevronUp,
   Loader2,
   AlertCircle,
   FileText,
+  Smartphone,
 } from 'lucide-react'
 import {
   SDUI_BLOCK_CATALOG,
   createDefaultBlock,
+  generateBlockId,
+  getBlockLabel,
   normalizeScreenPayload,
 } from '../lib/sduiTemplates'
 import type {
@@ -30,10 +35,15 @@ import { BlockFieldsEditor } from './sdui/BlockFieldsEditor'
 import { MobilePreviewFrame } from './sdui/MobilePreviewFrame'
 
 interface ScreenBuilderViewProps {
+  tenantId: string
   config: TenantConfig | null
   screens: ScreenRecord[]
   loading: boolean
-  onCreateScreen: (params: { routeKey: string; title: string }) => Promise<ScreenRecord>
+  onCreateScreen: (params: {
+    routeKey: string
+    title: string
+    initialPayload?: SduiScreenPayload
+  }) => Promise<ScreenRecord>
   onSaveDraft: (params: {
     screenId: string
     title: string
@@ -48,12 +58,14 @@ interface ScreenBuilderViewProps {
     currentVersion: number
   }) => Promise<void>
   onDeleteScreen: (screenId: string) => Promise<void>
+  onSetHomeScreen: (routeKey: string) => Promise<void>
   onDirtyChange?: (dirty: boolean) => void
 }
 
 const ROUTE_REGEX = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
 
 export function ScreenBuilderView({
+  tenantId,
   config,
   screens,
   loading,
@@ -61,11 +73,13 @@ export function ScreenBuilderView({
   onSaveDraft,
   onPublish,
   onDeleteScreen,
+  onSetHomeScreen,
   onDirtyChange,
 }: ScreenBuilderViewProps) {
   const [selectedScreenId, setSelectedScreenId] = useState<string | null>(null)
   const [editorMode, setEditorMode] = useState<'visual' | 'json'>('visual')
   const [expandedBlockId, setExpandedBlockId] = useState<string | null>(null)
+  const [showMobilePreview, setShowMobilePreview] = useState(true)
 
   const [title, setTitle] = useState('')
   const [routeKey, setRouteKey] = useState('')
@@ -78,13 +92,16 @@ export function ScreenBuilderView({
 
   const [savingDraft, setSavingDraft] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
 
-  // New screen inline form state
+  // New screen inline form
   const [showNewForm, setShowNewForm] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newRouteKey, setNewRouteKey] = useState('')
   const [creatingScreen, setCreatingScreen] = useState(false)
   const [newScreenError, setNewScreenError] = useState<string | null>(null)
+
+  const homeRouteKey = config?.navigation_json?.initial_route ?? 'home'
 
   const activeScreen = useMemo(
     () => screens.find((s) => s.id === selectedScreenId) ?? screens[0] ?? null,
@@ -116,6 +133,13 @@ export function ScreenBuilderView({
     )
   }, [activeScreen, title, routeKey, draftPayload])
 
+  const hasUnpublishedChanges = useMemo(() => {
+    if (!activeScreen || !activeScreen.is_published) return false
+    const pub = JSON.stringify(normalizeScreenPayload(activeScreen.published_json))
+    const cur = JSON.stringify(draftPayload)
+    return pub !== cur || isDirty
+  }, [activeScreen, draftPayload, isDirty])
+
   useEffect(() => {
     onDirtyChange?.(isDirty)
   }, [isDirty, onDirtyChange])
@@ -134,6 +158,20 @@ export function ScreenBuilderView({
     const created = createDefaultBlock(type)
     syncBlocks([...draftPayload.blocks, created])
     setExpandedBlockId(created.id)
+  }
+
+  function handleDuplicateBlock(index: number) {
+    const source = draftPayload.blocks[index]
+    if (!source) return
+    const clone: SduiBlock = {
+      id: generateBlockId(source.type),
+      type: source.type,
+      props: JSON.parse(JSON.stringify(source.props)) as Record<string, unknown>,
+    }
+    const next = [...draftPayload.blocks]
+    next.splice(index + 1, 0, clone)
+    syncBlocks(next)
+    setExpandedBlockId(clone.id)
   }
 
   function handleMoveBlock(index: number, delta: -1 | 1) {
@@ -208,6 +246,22 @@ export function ScreenBuilderView({
     }
   }
 
+  async function handleDuplicateScreen() {
+    if (!activeScreen || duplicating) return
+    setDuplicating(true)
+    try {
+      const suffix = Math.random().toString(36).slice(2, 5)
+      const created = await onCreateScreen({
+        routeKey: `${activeScreen.route_key}_${suffix}`,
+        title: `${activeScreen.title} (نسخة)`,
+        initialPayload: JSON.parse(JSON.stringify(draftPayload)) as SduiScreenPayload,
+      })
+      setSelectedScreenId(created.id)
+    } finally {
+      setDuplicating(false)
+    }
+  }
+
   async function handleCreateNewScreen(e: FormEvent) {
     e.preventDefault()
     const cleanRoute = newRouteKey.trim().toLowerCase()
@@ -249,41 +303,51 @@ export function ScreenBuilderView({
     )
   }
 
+  const isCurrentHome = activeScreen?.route_key === homeRouteKey
+
   return (
     <div className="space-y-4">
       {/* Top toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-lg font-semibold tracking-tight text-zinc-950">
-            محرر الشاشات (SDUI)
+            باني الشاشات (SDUI)
           </h1>
           {activeScreen && (
             <>
-              <span
-                className={`inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium border ${
-                  activeScreen.is_published
-                    ? 'border-teal-200 bg-teal-50 text-teal-800'
-                    : 'border-zinc-200 bg-zinc-100 text-zinc-600'
-                }`}
-              >
-                {activeScreen.is_published ? 'منشورة' : 'مسودة'}
-              </span>
+              {!activeScreen.is_published ? (
+                <span className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium border border-zinc-200 bg-zinc-100 text-zinc-600">
+                  مسودة
+                </span>
+              ) : hasUnpublishedChanges ? (
+                <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium border border-amber-200 bg-amber-50 text-amber-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  تعديلات غير منشورة
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium border border-teal-200 bg-teal-50 text-teal-800">
+                  منشور
+                </span>
+              )}
               <span className="font-mono text-[11px] tabular-nums text-zinc-500">
                 v{activeScreen.version}
               </span>
-              {isDirty && (
-                <span className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                  غير محفوظة
-                </span>
-              )}
             </>
           )}
         </div>
 
         {activeScreen && (
-          <div className="flex items-center gap-2">
-            {/* Segmented Visual / Raw JSON toggle */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Show/Hide Preview toggle on small/medium screens */}
+            <button
+              type="button"
+              onClick={() => setShowMobilePreview((v) => !v)}
+              className="xl:hidden inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer"
+            >
+              <Smartphone className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>{showMobilePreview ? 'إخفاء المعاينة' : 'إظهار المعاينة'}</span>
+            </button>
+
             <div className="inline-flex rounded-md border border-zinc-200 bg-zinc-100 p-0.5">
               <button
                 type="button"
@@ -295,7 +359,7 @@ export function ScreenBuilderView({
                 }`}
               >
                 <Blocks className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>بناء مرئي</span>
+                <span>مرئي</span>
               </button>
               <button
                 type="button"
@@ -339,7 +403,7 @@ export function ScreenBuilderView({
               ) : (
                 <UploadCloud className="h-3.5 w-3.5" strokeWidth={1.75} />
               )}
-              <span>نشر</span>
+              <span>نشر التطبيق</span>
             </button>
           </div>
         )}
@@ -347,7 +411,7 @@ export function ScreenBuilderView({
 
       {/* Main 3-column Studio Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* Column 1: Compact Screens List */}
+        {/* Column 1: Screens List */}
         <div className="xl:col-span-3 rounded-lg border border-zinc-200 bg-white overflow-hidden">
           <div className="flex items-center justify-between border-b border-zinc-200 px-3.5 py-2.5">
             <span className="text-xs font-semibold text-zinc-900">
@@ -374,7 +438,7 @@ export function ScreenBuilderView({
               <input
                 type="text"
                 required
-                placeholder="عنوان الشاشة (مثال: الحجز)"
+                placeholder="عنوان الشاشة (مثال: الخدمات)"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs focus-visible:outline-none focus-visible:border-teal-700"
@@ -383,7 +447,7 @@ export function ScreenBuilderView({
                 type="text"
                 required
                 dir="ltr"
-                placeholder="route_key (e.g. booking)"
+                placeholder="slug (e.g. services)"
                 value={newRouteKey}
                 onChange={(e) =>
                   setNewRouteKey(
@@ -423,6 +487,7 @@ export function ScreenBuilderView({
             <div className="divide-y divide-zinc-100">
               {screens.map((scr) => {
                 const selected = scr.id === activeScreen?.id
+                const isHome = scr.route_key === homeRouteKey
                 return (
                   <button
                     key={scr.id}
@@ -433,9 +498,17 @@ export function ScreenBuilderView({
                     }`}
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-zinc-950">
-                        {scr.title}
-                      </p>
+                      <div className="flex items-center gap-1.5">
+                        {isHome && (
+                          <Home
+                            className="h-3 w-3 text-teal-700 shrink-0"
+                            strokeWidth={2}
+                          />
+                        )}
+                        <p className="truncate text-xs font-medium text-zinc-950">
+                          {scr.title}
+                        </p>
+                      </div>
                       <p
                         dir="ltr"
                         className="truncate text-[11px] font-mono text-zinc-500 mt-0.5 text-end"
@@ -450,7 +523,7 @@ export function ScreenBuilderView({
                           : 'bg-zinc-100 text-zinc-600 border border-zinc-200'
                       }`}
                     >
-                      {scr.is_published ? 'منشورة' : 'مسودة'}
+                      {scr.is_published ? 'منشور' : 'مسودة'}
                     </span>
                   </button>
                 )
@@ -459,16 +532,18 @@ export function ScreenBuilderView({
           )}
         </div>
 
-        {/* Column 2: Visual Block Builder OR Raw JSON Editor */}
+        {/* Column 2: Visual Builder / JSON Editor */}
         <div className="xl:col-span-5 space-y-4 min-w-0">
           {!activeScreen ? (
             <div className="rounded-lg border border-zinc-200 bg-white p-10 text-center">
-              <p className="text-sm font-medium text-zinc-800">اختر شاشة أو أنشئ شاشة جديدة</p>
+              <p className="text-sm font-medium text-zinc-800">
+                اختر شاشة أو أنشئ شاشة جديدة
+              </p>
             </div>
           ) : (
             <>
-              {/* Screen Metadata */}
-              <div className="rounded-lg border border-zinc-200 bg-white p-4">
+              {/* Screen Metadata & Actions */}
+              <div className="rounded-lg border border-zinc-200 bg-white p-4 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                   <div className="sm:col-span-6">
                     <label className="block text-[11px] font-medium text-zinc-600 mb-1">
@@ -481,9 +556,9 @@ export function ScreenBuilderView({
                       className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-950 focus-visible:outline-none focus-visible:border-teal-700"
                     />
                   </div>
-                  <div className="sm:col-span-4">
+                  <div className="sm:col-span-6">
                     <label className="block text-[11px] font-medium text-zinc-600 mb-1">
-                      route_key
+                      route_key (المسار)
                     </label>
                     <input
                       type="text"
@@ -497,26 +572,49 @@ export function ScreenBuilderView({
                       className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-mono text-zinc-900 focus-visible:outline-none focus-visible:border-teal-700"
                     />
                   </div>
-                  <div className="sm:col-span-2 flex justify-end">
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-100">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => onDeleteScreen(activeScreen.id)}
-                      title="حذف الشاشة"
-                      aria-label="حذف الشاشة"
-                      className="inline-flex items-center justify-center rounded-md border border-zinc-200 bg-white p-2 text-zinc-400 hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                      disabled={isCurrentHome}
+                      onClick={() => onSetHomeScreen(activeScreen.route_key)}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <Home className="h-3 w-3 text-teal-700" strokeWidth={1.75} />
+                      <span>
+                        {isCurrentHome ? 'الشاشة الافتراضية' : 'تعيين كشاشة رئيسية'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={duplicating}
+                      onClick={handleDuplicateScreen}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Copy className="h-3 w-3" strokeWidth={1.75} />
+                      <span>نسخ الشاشة</span>
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onDeleteScreen(activeScreen.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" strokeWidth={1.75} />
+                    <span>حذف</span>
+                  </button>
                 </div>
               </div>
 
               {editorMode === 'visual' ? (
                 <div className="space-y-3">
-                  {/* Add block strip */}
+                  {/* Add block catalog */}
                   <div className="rounded-lg border border-zinc-200 bg-white p-3">
                     <p className="text-[11px] font-medium text-zinc-500 mb-2">
-                      إضافة بلوك جديد
+                      إضافة مكون جديد
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {SDUI_BLOCK_CATALOG.map((meta) => (
@@ -538,19 +636,16 @@ export function ScreenBuilderView({
                   {draftPayload.blocks.length === 0 ? (
                     <div className="rounded-lg border border-dashed border-zinc-300 bg-white p-8 text-center">
                       <p className="text-xs font-medium text-zinc-700">
-                        لا توجد بلوكات في هذه الشاشة بعد
+                        لا توجد مكونات في هذه الشاشة بعد
                       </p>
                       <p className="text-[11px] text-zinc-500 mt-1">
-                        اختر نوع بلوك من الشريط أعلاه لبدء بناء الواجهة.
+                        اختر مكوناً من الشريط أعلاه لبناء الواجهة مرئياً.
                       </p>
                     </div>
                   ) : (
                     <div className="space-y-2">
                       {draftPayload.blocks.map((block, index) => {
                         const expanded = expandedBlockId === block.id
-                        const catalogMeta = SDUI_BLOCK_CATALOG.find(
-                          (m) => m.type === block.type,
-                        )
                         return (
                           <div
                             key={`${block.id}_${index}`}
@@ -570,7 +665,7 @@ export function ScreenBuilderView({
                                   <ChevronDown className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
                                 )}
                                 <span className="text-xs font-semibold text-zinc-900 truncate">
-                                  {catalogMeta?.label ?? block.type}
+                                  {getBlockLabel(block.type)}
                                 </span>
                                 <span
                                   dir="ltr"
@@ -601,8 +696,17 @@ export function ScreenBuilderView({
                                 </button>
                                 <button
                                   type="button"
+                                  onClick={() => handleDuplicateBlock(index)}
+                                  title="نسخ المكون"
+                                  aria-label="نسخ المكون"
+                                  className="rounded p-1 text-zinc-500 hover:bg-zinc-200/70 cursor-pointer"
+                                >
+                                  <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => handleDeleteBlock(index)}
-                                  aria-label="حذف البلوك"
+                                  aria-label="حذف المكون"
                                   className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -613,6 +717,7 @@ export function ScreenBuilderView({
                             {expanded && (
                               <div className="p-3.5">
                                 <BlockFieldsEditor
+                                  tenantId={tenantId}
                                   block={block}
                                   onChange={(nextProps) =>
                                     handleUpdateBlockProps(index, nextProps)
@@ -662,13 +767,21 @@ export function ScreenBuilderView({
           )}
         </div>
 
-        {/* Column 3: Side-by-Side Mobile Live Preview */}
-        <div className="xl:col-span-4 xl:sticky xl:top-18">
+        {/* Column 3: Live Mobile Preview */}
+        <div
+          className={`xl:col-span-4 xl:sticky xl:top-18 ${
+            showMobilePreview ? 'block' : 'hidden xl:block'
+          }`}
+        >
           <MobilePreviewFrame
             config={config}
             screenTitle={title}
             routeKey={routeKey}
             payload={draftPayload}
+            onSelectRoute={(rk) => {
+              const target = screens.find((s) => s.route_key === rk)
+              if (target) setSelectedScreenId(target.id)
+            }}
           />
         </div>
       </div>

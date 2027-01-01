@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 enum SduiActionType {
   navigate,
   tel,
+  whatsapp,
   externalUrl,
   invalid,
 }
@@ -13,12 +14,14 @@ enum SduiActionType {
 /// Accepts both shorthand strings:
 /// - `"navigate:/booking"` or `"navigate:booking"`
 /// - `"tel:+967771234567"`
+/// - `"whatsapp:+967771234567"`
 /// - `"https://example.com"`
 ///
-/// And structured maps (as used in `seed.sql`):
+/// And structured maps:
 /// - `{"type": "navigate", "target": "booking"}`
-/// - `{"type": "tel", "target": "+967771234567"}` (or `"phone"`)
-/// - `{"type": "url", "url": "https://example.com"}` (or `"target"`)
+/// - `{"type": "tel", "target": "+967771234567"}`
+/// - `{"type": "whatsapp", "target": "+967771234567"}`
+/// - `{"type": "url", "url": "https://example.com"}`
 @immutable
 class SduiAction {
   const SduiAction({
@@ -47,7 +50,7 @@ class SduiAction {
 
     if (raw is Map) {
       final map = Map<String, dynamic>.from(raw);
-      final typeStr = (map['type'] ?? '').toString().trim().toLowerCase();
+      final typeStr = (map['type'] ?? map['action_type'] ?? '').toString().trim().toLowerCase();
       final target = (map['target'] ?? map['route'] ?? map['url'] ?? map['phone'] ?? '')
           .toString()
           .trim();
@@ -58,7 +61,10 @@ class SduiAction {
       if (typeStr == 'tel' || typeStr == 'phone' || typeStr == 'call') {
         return _validateTel(target, raw: raw);
       }
-      if (typeStr == 'url' || typeStr == 'https' || typeStr == 'external_url' || typeStr == 'link') {
+      if (typeStr == 'whatsapp' || typeStr == 'wa') {
+        return _validateWhatsApp(target, raw: raw);
+      }
+      if (typeStr == 'url' || typeStr == 'https' || typeStr == 'external_url' || typeStr == 'link' || typeStr == 'map') {
         return _validateHttpsUrl(target, raw: raw);
       }
       if (target.isNotEmpty) {
@@ -105,6 +111,11 @@ class SduiAction {
       return _validateTel(phonePart, raw: raw);
     }
 
+    if (lower.startsWith('whatsapp:')) {
+      final phonePart = trimmed.substring('whatsapp:'.length).trim();
+      return _validateWhatsApp(phonePart, raw: raw);
+    }
+
     if (lower.startsWith('https://')) {
       return _validateHttpsUrl(trimmed, raw: raw);
     }
@@ -113,7 +124,7 @@ class SduiAction {
       type: SduiActionType.invalid,
       value: '',
       raw: raw,
-      errorReason: 'يُسمح فقط بروابط https:// أو tel: أو navigate:',
+      errorReason: 'يُسمح فقط بروابط https:// أو whatsapp: أو tel: أو navigate:',
     );
   }
 
@@ -160,6 +171,33 @@ class SduiAction {
     return SduiAction(
       type: SduiActionType.tel,
       value: cleaned,
+      raw: raw,
+    );
+  }
+
+  static SduiAction _validateWhatsApp(String rawPhone, {Object? raw}) {
+    final cleaned =
+        rawPhone.replaceFirst(RegExp(r'^whatsapp:', caseSensitive: false), '').trim();
+    if (!_phonePattern.hasMatch(cleaned)) {
+      return SduiAction(
+        type: SduiActionType.invalid,
+        value: '',
+        raw: raw,
+        errorReason: 'رقم واتساب غير صالح',
+      );
+    }
+    final digitsOnly = cleaned.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digitsOnly.length < 6) {
+      return SduiAction(
+        type: SduiActionType.invalid,
+        value: '',
+        raw: raw,
+        errorReason: 'رقم واتساب قصير جداً',
+      );
+    }
+    return SduiAction(
+      type: SduiActionType.whatsapp,
+      value: digitsOnly,
       raw: raw,
     );
   }

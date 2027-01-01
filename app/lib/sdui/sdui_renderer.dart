@@ -1,18 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/dynamic_theme.dart';
+import 'blocks/action_buttons_block.dart';
+import 'blocks/banner_slider_block.dart';
 import 'blocks/button_block.dart';
+import 'blocks/card_list_block.dart';
+import 'blocks/divider_block.dart';
 import 'blocks/dynamic_form_block.dart';
 import 'blocks/grid_actions_block.dart';
 import 'blocks/hero_banner_block.dart';
 import 'blocks/info_card_block.dart';
 import 'blocks/list_items_block.dart';
+import 'blocks/searchable_list_block.dart';
 import 'blocks/spacer_block.dart';
+import 'blocks/text_block.dart';
 import 'blocks/unknown_block.dart';
 import 'sdui_action_handler.dart';
 import 'sdui_models.dart';
 
-/// Callback invoked when a `dynamic_form` block submits its validated payload.
+/// Callback invoked when a `form` / `dynamic_form` block submits its validated payload.
 typedef SduiFormSubmitCallback = Future<void> Function(
   String formId,
   Map<String, dynamic> payload,
@@ -99,18 +105,32 @@ class SduiRenderer extends StatelessWidget {
     switch (block.type) {
       case 'hero_banner':
         return HeroBannerBlock(block: block, actionHandler: actionHandler);
-      case 'grid_actions':
-        return GridActionsBlock(block: block, actionHandler: actionHandler);
-      case 'info_card':
-        return InfoCardBlock(block: block, actionHandler: actionHandler);
-      case 'list_items':
-        return ListItemsBlock(block: block, actionHandler: actionHandler);
+      case 'banner_slider':
+        return BannerSliderBlock(block: block, actionHandler: actionHandler);
+      case 'text_block':
+        return TextBlockWidget(block: block);
+      case 'card_list':
+        return CardListBlock(block: block, actionHandler: actionHandler);
+      case 'searchable_list':
+        return SearchableListBlock(block: block, actionHandler: actionHandler);
+      case 'action_buttons':
+        return ActionButtonsBlock(block: block, actionHandler: actionHandler);
+      case 'form':
       case 'dynamic_form':
         return DynamicFormBlock(block: block, onSubmit: onFormSubmit);
-      case 'button':
-        return ButtonBlock(block: block, actionHandler: actionHandler);
+      case 'info_card':
+        return InfoCardBlock(block: block, actionHandler: actionHandler);
       case 'spacer':
         return SpacerBlock(block: block);
+      case 'divider':
+        return DividerBlock(block: block);
+      // Legacy aliases kept for full backward compatibility
+      case 'grid_actions':
+        return GridActionsBlock(block: block, actionHandler: actionHandler);
+      case 'list_items':
+        return ListItemsBlock(block: block, actionHandler: actionHandler);
+      case 'button':
+        return ButtonBlock(block: block, actionHandler: actionHandler);
       default:
         return UnknownBlockWidget(block: block);
     }

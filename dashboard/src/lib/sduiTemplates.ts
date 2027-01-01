@@ -16,38 +16,66 @@ export const SDUI_BLOCK_CATALOG: BlockTypeMeta[] = [
   {
     type: 'hero_banner',
     label: 'بانر رئيسي',
-    description: 'عنوان بارز مع شارة ونص فرعي وزر إجراء',
+    description: 'عنوان بارز مع شارة ووصف وصورة وزر إجراء',
   },
   {
-    type: 'grid_actions',
-    label: 'شبكة إجراءات',
-    description: 'بطاقات تفاعلية موزعة في أعمدة',
+    type: 'banner_slider',
+    label: 'سلايدر صور',
+    description: 'شرائح إعلانية متعددة بعناوين وروابط',
+  },
+  {
+    type: 'text_block',
+    label: 'نص وعنوان',
+    description: 'عنوان وفقرة بتنسيق الحجم والمحاذاة',
+  },
+  {
+    type: 'card_list',
+    label: 'بطاقات محتوى',
+    description: 'خدمات أو منتجات أو دورات مع صورة وسعر ووصف',
+  },
+  {
+    type: 'searchable_list',
+    label: 'قائمة قابلة للبحث',
+    description: 'بحث فوري وتصفية حسب التصنيف',
+  },
+  {
+    type: 'action_buttons',
+    label: 'أزرار إجراءات',
+    description: 'اتصال، واتساب، خريطة، رابط، أو تنقل داخلي',
+  },
+  {
+    type: 'form',
+    label: 'نموذج ديناميكي',
+    description: 'حقول مخصصة تُرسل لصندوق الطلبات',
   },
   {
     type: 'info_card',
     label: 'بطاقة معلومات',
-    description: 'تنبيه أو معلومات مهمة مع أيقونة وشارة',
-  },
-  {
-    type: 'list_items',
-    label: 'قائمة عناصر',
-    description: 'صفوف منظمة بعناوين فرعية وقيمة جانبية',
-  },
-  {
-    type: 'dynamic_form',
-    label: 'نموذج ديناميكي',
-    description: 'حقول قابلة للتخصيص تُرسل إلى جدول الإرسالات',
-  },
-  {
-    type: 'button',
-    label: 'زر إجراء',
-    description: 'زر للتنقل بين الشاشات أو فتح رابط',
+    description: 'معلومات تواصل أو أوقات عمل أو تنبيه',
   },
   {
     type: 'spacer',
     label: 'مسافة فاصلة',
     description: 'فراغ عمودي للتحكم بتباعد العناصر',
   },
+  {
+    type: 'divider',
+    label: 'خط فاصل',
+    description: 'خط أفقي رفيع مع عنوان اختياري',
+  },
+]
+
+export const LEGACY_BLOCK_LABELS: Record<string, string> = {
+  grid_actions: 'شبكة إجراءات',
+  list_items: 'قائمة عناصر',
+  dynamic_form: 'نموذج ديناميكي',
+  button: 'زر إجراء',
+}
+
+export const FONT_OPTIONS: { value: string; label: string }[] = [
+  { value: 'IBM Plex Sans Arabic', label: 'IBM Plex Sans Arabic (افتراضي)' },
+  { value: 'Cairo', label: 'Cairo' },
+  { value: 'Tajawal', label: 'Tajawal' },
 ]
 
 export const ICON_OPTIONS: { value: string; label: string }[] = [
@@ -73,12 +101,22 @@ export const ICON_OPTIONS: { value: string; label: string }[] = [
   { value: 'how_to_reg_rounded', label: 'تسجيل (register)' },
   { value: 'info_rounded', label: 'معلومات (info)' },
   { value: 'call_rounded', label: 'اتصال (call)' },
+  { value: 'location_on_rounded', label: 'موقع (location)' },
+  { value: 'star_rounded', label: 'مميز (star)' },
+  { value: 'shopping_bag_rounded', label: 'متجر (store)' },
+  { value: 'restaurant_menu_rounded', label: 'قائمة طعام (menu)' },
   { value: 'arrow_forward_rounded', label: 'سهم (arrow)' },
 ]
 
 export function generateBlockId(type: string): string {
   const rand = Math.random().toString(36).slice(2, 7)
   return `${type}_${rand}`
+}
+
+export function getBlockLabel(type: string): string {
+  const found = SDUI_BLOCK_CATALOG.find((b) => b.type === type)
+  if (found) return found.label
+  return LEGACY_BLOCK_LABELS[type] ?? type
 }
 
 export function createDefaultBlock(type: SduiBlockType): SduiBlock {
@@ -100,70 +138,123 @@ export function createDefaultBlock(type: SduiBlockType): SduiBlock {
           cta_action: 'navigate:/home',
         },
       }
-    case 'grid_actions':
+    case 'banner_slider':
       return {
         id,
         type,
         props: {
-          title: 'الخدمات الرئيسية',
-          columns: 2,
-          items: [
+          height: 176,
+          slides: [
             {
-              id: generateBlockId('item'),
-              title: 'الخدمة الأولى',
-              subtitle: 'وصف مختصر',
-              icon: 'dashboard_rounded',
-              color: '#0F766E',
+              id: generateBlockId('slide'),
+              title: 'العرض الأول',
+              subtitle: 'خصومات وعروض حصرية لفترة محدودة',
+              image_url: '',
+              background_color: '#0F766E',
               action: 'navigate:/home',
             },
             {
-              id: generateBlockId('item'),
-              title: 'الخدمة الثانية',
-              subtitle: 'وصف مختصر',
-              icon: 'calendar_month_rounded',
-              color: '#0284C7',
+              id: generateBlockId('slide'),
+              title: 'العرض الثاني',
+              subtitle: 'اكتشف أحدث الخدمات المضافة',
+              image_url: '',
+              background_color: '#18181B',
               action: 'navigate:/home',
             },
           ],
         },
       }
-    case 'info_card':
+    case 'text_block':
       return {
         id,
         type,
         props: {
-          icon: 'info_rounded',
-          title: 'معلومة مهمة',
-          description: 'يمكنك تعديل هذا النص من محرر البلوكات.',
-          variant: 'tinted',
-          badge: 'محدث',
+          title: 'عنوان القسم',
+          body: 'اكتب هنا نصاً توضيحياً أو وصفاً تفصيلياً يظهر للمستخدم بتنسيق واضح ومريح للقراءة.',
+          size: 'md',
+          align: 'start',
         },
       }
-    case 'list_items':
+    case 'card_list':
       return {
         id,
         type,
         props: {
-          title: 'قائمة العناصر',
+          title: 'الخدمات والمنتجات',
           items: [
             {
-              id: generateBlockId('row'),
-              title: 'العنصر الأول',
-              subtitle: 'تفاصيل إضافية عن العنصر',
+              id: generateBlockId('card'),
+              title: 'الخدمة الأولى',
+              price: '50$',
+              badge: 'الأكثر طلباً',
+              description: 'وصف مختصر يوضح تفاصيل الخدمة أو المنتج.',
+              image_url: '',
+              action: 'navigate:/home',
+            },
+          ],
+        },
+      }
+    case 'searchable_list':
+      return {
+        id,
+        type,
+        props: {
+          title: 'الدليل القابل للبحث',
+          placeholder: 'ابحث بالاسم أو التصنيف...',
+          categories: ['الكل', 'عام', 'مميز'],
+          items: [
+            {
+              id: generateBlockId('sitem'),
+              title: 'عنصر تجريبي أول',
+              subtitle: 'وصف قصير للعنصر',
+              category: 'عام',
               trailing: 'متاح',
-              icon: 'person_rounded',
+              action: '',
+            },
+            {
+              id: generateBlockId('sitem'),
+              title: 'عنصر تجريبي ثانٍ',
+              subtitle: 'تفاصيل إضافية',
+              category: 'مميز',
+              trailing: 'جديد',
               action: '',
             },
           ],
         },
       }
-    case 'dynamic_form':
+    case 'action_buttons':
       return {
         id,
         type,
         props: {
+          title: 'تواصل سريع',
+          layout: 'row',
+          buttons: [
+            {
+              id: generateBlockId('act'),
+              label: 'اتصال مباشر',
+              action_type: 'tel',
+              target: '+967770000000',
+              variant: 'primary',
+            },
+            {
+              id: generateBlockId('act'),
+              label: 'واتساب',
+              action_type: 'whatsapp',
+              target: '+967770000000',
+              variant: 'secondary',
+            },
+          ],
+        },
+      }
+    case 'form':
+    case 'dynamic_form':
+      return {
+        id,
+        type: 'form',
+        props: {
           form_id: `form_${Math.random().toString(36).slice(2, 6)}`,
-          title: 'نموذج تواصل',
+          title: 'نموذج طلب جديد',
           submit_label: 'إرسال الطلب',
           success_message: 'تم استلام طلبك بنجاح.',
           fields: [
@@ -184,6 +275,67 @@ export function createDefaultBlock(type: SduiBlockType): SduiBlock {
           ],
         },
       }
+    case 'info_card':
+      return {
+        id,
+        type,
+        props: {
+          icon: 'info_rounded',
+          title: 'معلومات التواصل وأوقات العمل',
+          description: 'السبت - الخميس: 9:00 صباحاً حتى 9:00 مساءً',
+          variant: 'tinted',
+          badge: 'مفتوح',
+        },
+      }
+    case 'spacer':
+      return {
+        id,
+        type,
+        props: { height: 16 },
+      }
+    case 'divider':
+      return {
+        id,
+        type,
+        props: { label: '', thickness: 1 },
+      }
+    case 'grid_actions':
+      return {
+        id,
+        type,
+        props: {
+          title: 'الخدمات الرئيسية',
+          columns: 2,
+          items: [
+            {
+              id: generateBlockId('item'),
+              title: 'الخدمة الأولى',
+              subtitle: 'وصف مختصر',
+              icon: 'dashboard_rounded',
+              color: '#0F766E',
+              action: 'navigate:/home',
+            },
+          ],
+        },
+      }
+    case 'list_items':
+      return {
+        id,
+        type,
+        props: {
+          title: 'قائمة العناصر',
+          items: [
+            {
+              id: generateBlockId('row'),
+              title: 'العنصر الأول',
+              subtitle: 'تفاصيل إضافية',
+              trailing: 'متاح',
+              icon: 'person_rounded',
+              action: '',
+            },
+          ],
+        },
+      }
     case 'button':
       return {
         id,
@@ -196,14 +348,6 @@ export function createDefaultBlock(type: SduiBlockType): SduiBlock {
           action: 'navigate:/home',
         },
       }
-    case 'spacer':
-      return {
-        id,
-        type,
-        props: {
-          height: 16,
-        },
-      }
   }
 }
 
@@ -211,7 +355,9 @@ export function normalizeTheme(theme?: ThemeJson | null): NormalizedTheme {
   const colors = theme?.colors
   return {
     primary: colors?.primary || theme?.primary || '#0F766E',
-    background: colors?.background || theme?.background || '#F8FAFC',
+    secondary: colors?.secondary || theme?.secondary || '#14B8A6',
+    accent: colors?.accent || theme?.accent || '#D97706',
+    background: colors?.background || theme?.background || '#FAFAFA',
     surface: colors?.surface || theme?.surface || '#FFFFFF',
     textPrimary: colors?.text_primary || '#09090B',
     textSecondary: colors?.text_secondary || '#71717A',
@@ -220,8 +366,9 @@ export function normalizeTheme(theme?: ThemeJson | null): NormalizedTheme {
         ? theme.border_radius
         : typeof theme?.radius === 'number'
           ? theme.radius
-          : 12,
+          : 10,
     direction: theme?.direction === 'ltr' ? 'ltr' : 'rtl',
+    fontFamily: theme?.font_family || 'IBM Plex Sans Arabic',
   }
 }
 
@@ -260,6 +407,9 @@ export function actionToString(action: unknown): string {
     if (type === 'navigate' && target) {
       return `navigate:/${target.replace(/^\/+/, '')}`
     }
+    if (type === 'whatsapp' && target) {
+      return target.startsWith('whatsapp:') ? target : `whatsapp:${target}`
+    }
     if (type === 'tel' && target) {
       return target.startsWith('tel:') ? target : `tel:${target}`
     }
@@ -269,4 +419,15 @@ export function actionToString(action: unknown): string {
     return target
   }
   return ''
+}
+
+export function slugifyArabicOrLatin(input: string): string {
+  const cleaned = input
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+  return cleaned
 }

@@ -323,4 +323,141 @@ void main() {
     expect(find.text('إعدادات Supabase غير مكتملة'), findsOneWidget);
     expect(find.text('SUPABASE_URL غير مُعرّف'), findsOneWidget);
   });
+
+  testWidgets('SduiRenderer renders new v2 blocks and filters searchable_list',
+      (WidgetTester tester) async {
+    final launchedUris = <Uri>[];
+
+    final payload = SduiScreenPayload.fromJson(<String, dynamic>{
+      'blocks': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'slider-1',
+          'type': 'banner_slider',
+          'props': <String, dynamic>{
+            'slides': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'title': 'عرض الموسم',
+                'subtitle': 'خصم 20%',
+                'background_color': '#0F766E',
+              },
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'txt-1',
+          'type': 'text_block',
+          'props': <String, dynamic>{
+            'title': 'عن المؤسسة',
+            'body': 'وصف تعريفي مختصر',
+          },
+        },
+        <String, dynamic>{
+          'id': 'div-1',
+          'type': 'divider',
+          'props': <String, dynamic>{'label': 'القسم التالي'},
+        },
+        <String, dynamic>{
+          'id': 'cards-1',
+          'type': 'card_list',
+          'props': <String, dynamic>{
+            'title': 'الخدمات',
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'title': 'خدمة متميزة',
+                'price': '30\$',
+                'badge': 'جديد',
+                'description': 'تفاصيل الخدمة',
+              },
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'search-1',
+          'type': 'searchable_list',
+          'props': <String, dynamic>{
+            'title': 'الدليل',
+            'placeholder': 'ابحث...',
+            'categories': <String>['الكل', 'برمجة', 'تصميم'],
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'title': 'دورة Flutter',
+                'category': 'برمجة',
+                'trailing': '180\$',
+              },
+              <String, dynamic>{
+                'title': 'دورة Figma',
+                'category': 'تصميم',
+                'trailing': '120\$',
+              },
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'acts-1',
+          'type': 'action_buttons',
+          'props': <String, dynamic>{
+            'layout': 'row',
+            'buttons': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'label': 'واتساب',
+                'action_type': 'whatsapp',
+                'target': '+967770000000',
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DynamicThemeConfig.fallback.toThemeData(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SduiRenderer(
+              payload: payload,
+              actionHandler: SduiActionHandler(
+                onNavigate: (_) {},
+                uriLauncher: (uri) async {
+                  launchedUris.add(uri);
+                  return true;
+                },
+              ),
+              onFormSubmit: (_, _) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('عرض الموسم'), findsOneWidget);
+    expect(find.text('عن المؤسسة'), findsOneWidget);
+    expect(find.text('القسم التالي'), findsOneWidget);
+
+    final outerScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('دورة Flutter'),
+      250,
+      scrollable: outerScrollable,
+    );
+    expect(find.text('دورة Flutter'), findsOneWidget);
+    expect(find.text('دورة Figma'), findsOneWidget);
+
+    // Filter by category 'برمجة'
+    await tester.tap(find.text('برمجة'));
+    await tester.pumpAndSettle();
+    expect(find.text('دورة Flutter'), findsOneWidget);
+    expect(find.text('دورة Figma'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('واتساب'),
+      250,
+      scrollable: outerScrollable,
+    );
+    await tester.tap(find.text('واتساب'));
+    await tester.pump();
+    expect(launchedUris, hasLength(1));
+    expect(launchedUris.first.toString(), 'https://wa.me/967770000000');
+  });
 }
