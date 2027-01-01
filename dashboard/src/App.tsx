@@ -456,6 +456,7 @@ export default function App() {
       <AiAssistantDrawer
         settings={aiSettings}
         context={{
+          userId: session.user.id,
           tenants,
           activeTenant,
           config,

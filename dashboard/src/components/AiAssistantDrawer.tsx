@@ -16,15 +16,12 @@ import {
 } from 'lucide-react'
 import {
   fetchAvailableGeminiModels,
-  runAiAppBuilderAgent,
+  runMultiStepAiAgent,
+  type AgentLiveStep,
   type AiChatTurn,
   type AiWorkspaceContext,
 } from '../lib/aiAgent'
-import {
-  executeAiActions,
-  revertAiUndoSnapshot,
-  type AiUndoSnapshot,
-} from '../lib/aiExecutor'
+import { revertAiUndoSnapshot, type AiUndoSnapshot } from '../lib/aiExecutor'
 import {
   getActiveModelName,
   loadCachedGeminiModels,
@@ -39,7 +36,10 @@ interface AssistantMessage {
   role: 'user' | 'assistant'
   text: string
   error?: boolean
-  executedLog?: string[]
+  steps?: AgentLiveStep[]
+  addedItems?: string[]
+  updatedItems?: string[]
+  failedItems?: string[]
   usedModel?: string
   usedFallback?: boolean
   undoSnapshot?: AiUndoSnapshot | null
@@ -58,10 +58,10 @@ interface AiAssistantDrawerProps {
 }
 
 const QUICK_PROMPTS: string[] = [
-  'أنشئ لي تطبيق مطعم كامل بأربع شاشات وهوية أنيقة ومنيو بأسعار واقعية ونموذج طلب',
-  'حدّث ألوان وهوية التطبيق الحالي لتكون عصرية وهادئة',
-  'أضف شاشة تواصل معنا تحتوي على أزرار اتصال وواتساب وفتح الموقع على الخريطة',
-  'أضف نموذج حجز أو استفسار متكامل في شاشة جديدة واربطه بالشريط السفلي',
+  'اصنع لي تطبيق مطعم كامل بأربع شاشات وهوية أنيقة ومنيو بأسعار واقعية ونموذج طلب وتبويبات سفلية',
+  'راجع التطبيق الحالي وحسّن هويته وألوانه وأضف شاشة تواصل بأزرار اتصال وواتساب وخريطة',
+  'أضف شاشة عروض جديدة فيها سلايدر صور وبطاقات عروض واربطها في شريط التنقل السفلي',
+  'أعد تصميم الشاشة الرئيسية للتطبيق الحالي بمحتوى عربي غني ومنظم',
 ]
 
 export function AiAssistantDrawer({
@@ -75,6 +75,7 @@ export function AiAssistantDrawer({
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
   const [running, setRunning] = useState(false)
+  const [liveSteps, setLiveSteps] = useState<AgentLiveStep[]>([])
   const [busyMessageId, setBusyMessageId] = useState<string | null>(null)
   const [messages, setMessages] = useState<AssistantMessage[]>([])
   const [expandedLogs, setExpandedLogs] = useState<Record<string, boolean>>({})
@@ -125,7 +126,7 @@ export function AiAssistantDrawer({
         top: listRef.current.scrollHeight,
         behavior: 'smooth',
       })
-    }, 40)
+    }, 35)
   }
 
   function handleModeSwitch(mode: AiExecutionMode) {
@@ -146,58 +147,49 @@ export function AiAssistantDrawer({
     setMessages((prev) => [...prev, userMsg])
     setInput('')
     setRunning(true)
+    setLiveSteps([])
     scrollToBottom()
 
     try {
       const history: AiChatTurn[] = messages
         .filter((m) => !m.error)
-        .slice(-6)
         .map((m) => ({
           role: m.role === 'user' ? 'user' : 'model',
           text: m.text,
         }))
 
-      const agentRes = await runAiAppBuilderAgent({
+      const report = await runMultiStepAiAgent({
         settings,
         prompt: trimmed,
         context,
         history,
+        onStepsChange: (steps) => {
+          setLiveSteps(steps)
+          scrollToBottom()
+        },
       })
 
-      let execLog: string[] = []
-      let undoSnapshot: AiUndoSnapshot | null = null
-      let modifiedScreenIds: string[] = []
-      let publishedImmediately = settings.executionMode === 'auto_publish'
-
-      if (agentRes.actions.length > 0) {
-        const execResult = await executeAiActions({
-          actions: agentRes.actions,
-          mode: settings.executionMode,
-          activeTenant: context.activeTenant,
-          currentConfig: context.config,
-          currentScreens: context.screens,
-        })
-        execLog = execResult.executedLog
-        undoSnapshot = execResult.undoSnapshot
-        modifiedScreenIds = execResult.modifiedScreenIds
-        publishedImmediately = execResult.publishedImmediately
-
+      if (report.targetTenantId) {
         await onSyncWorkspace(
-          execResult.targetTenantId,
-          Boolean(execResult.createdTenant),
+          report.targetTenantId,
+          Boolean(report.createdTenant),
         )
       }
 
       const assistantMsg: AssistantMessage = {
         id: `a_${Date.now()}`,
         role: 'assistant',
-        text: agentRes.summary,
-        executedLog: execLog,
-        usedModel: agentRes.usedModel,
-        usedFallback: agentRes.usedFallback,
-        undoSnapshot,
-        modifiedScreenIds,
-        published: publishedImmediately || modifiedScreenIds.length === 0,
+        text: report.summary,
+        steps: report.steps,
+        addedItems: report.addedItems,
+        updatedItems: report.updatedItems,
+        failedItems: report.failedItems,
+        usedModel: report.usedModel,
+        usedFallback: report.usedFallback,
+        undoSnapshot: report.undoSnapshot,
+        modifiedScreenIds: report.modifiedScreenIds,
+        published:
+          report.publishedImmediately || report.modifiedScreenIds.length === 0,
       }
       setMessages((prev) => [...prev, assistantMsg])
     } catch (err) {
@@ -210,10 +202,12 @@ export function AiAssistantDrawer({
           role: 'assistant',
           text: errMsg,
           error: true,
+          steps: liveSteps.length > 0 ? [...liveSteps] : undefined,
         },
       ])
     } finally {
       setRunning(false)
+      setLiveSteps([])
       scrollToBottom()
     }
   }
@@ -265,7 +259,6 @@ export function AiAssistantDrawer({
 
   return (
     <>
-      {/* Floating trigger button */}
       {!open && (
         <button
           type="button"
@@ -277,7 +270,6 @@ export function AiAssistantDrawer({
         </button>
       )}
 
-      {/* Slide-over Assistant Drawer */}
       {open && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-zinc-950/25"
@@ -301,10 +293,10 @@ export function AiAssistantDrawer({
                 </div>
                 <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-zinc-950 truncate">
-                    المساعد الذكي
+                    المساعد الذكي (Agent)
                   </h2>
-                  <p className="text-[10px] font-mono text-zinc-500 truncate" dir="ltr">
-                    {getActiveModelName(settings)}
+                  <p className="text-[10px] text-zinc-500 truncate">
+                    وكيل متعدد الخطوات — يبني ويتحقق تلقائياً
                   </p>
                 </div>
               </div>
@@ -339,7 +331,7 @@ export function AiAssistantDrawer({
               </div>
             </div>
 
-            {/* Context & Mode Bar */}
+            {/* Context & Execution Mode Bar */}
             <div className="border-b border-zinc-100 bg-zinc-50/70 px-4 py-2 flex items-center justify-between gap-2">
               <span className="text-[11px] text-zinc-600 truncate">
                 السياق:{' '}
@@ -431,15 +423,12 @@ export function AiAssistantDrawer({
               </div>
             )}
 
-            {/* Messages area */}
-            <div
-              ref={listRef}
-              className="flex-1 overflow-y-auto p-4 space-y-3"
-            >
-              {messages.length === 0 ? (
+            {/* Chat Messages & Live Step Stream */}
+            <div ref={listRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+              {messages.length === 0 && !running ? (
                 <div className="space-y-3 pt-2">
                   <p className="text-xs text-zinc-500 leading-relaxed">
-                    اطلب من المساعد بالعربية إنشاء تطبيق كامل، تعديل الألوان والشاشات، إضافة نماذج أو قوائم، أو تحديث التبويبات السفلية.
+                    اطلب من الوكيل بالعربية بناء تطبيق متكامل أو تعديل أي شاشة أو مكون؛ سيقرأ الحالة، ينفّذ الخطوات بالتسلسل، ويراجع النتيجة تلقائياً قبل الانتهاء.
                   </p>
                   <div className="space-y-1.5">
                     <p className="text-[11px] font-medium text-zinc-500">
@@ -463,13 +452,14 @@ export function AiAssistantDrawer({
                   const isUser = msg.role === 'user'
                   const logExpanded = Boolean(expandedLogs[msg.id])
                   const isBusy = busyMessageId === msg.id
+                  const addedCount = msg.addedItems?.length ?? 0
+                  const updatedCount = msg.updatedItems?.length ?? 0
+                  const failedCount = msg.failedItems?.length ?? 0
 
                   return (
                     <div
                       key={msg.id}
-                      className={`flex flex-col ${
-                        isUser ? 'items-start' : 'items-end'
-                      }`}
+                      className={`flex flex-col ${isUser ? 'items-start' : 'items-end'}`}
                     >
                       <div
                         className={`w-full rounded-lg border px-3.5 py-2.5 text-xs leading-relaxed ${
@@ -496,7 +486,31 @@ export function AiAssistantDrawer({
                           </p>
                         )}
 
-                        {msg.executedLog && msg.executedLog.length > 0 && (
+                        {/* Structured counts summary */}
+                        {!isUser &&
+                          !msg.error &&
+                          (addedCount > 0 || updatedCount > 0 || failedCount > 0) && (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {addedCount > 0 && (
+                                <span className="rounded border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[10px] font-medium text-teal-800 tabular-nums">
+                                  أُضيف: {addedCount}
+                                </span>
+                              )}
+                              {updatedCount > 0 && (
+                                <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 text-[10px] font-medium text-zinc-700 tabular-nums">
+                                  عُدّل: {updatedCount}
+                                </span>
+                              )}
+                              {failedCount > 0 && (
+                                <span className="rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-medium text-red-700 tabular-nums">
+                                  فشل: {failedCount}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                        {/* Collapsible tool execution trace */}
+                        {msg.steps && msg.steps.length > 0 && (
                           <div className="mt-2 pt-2 border-t border-zinc-100">
                             <button
                               type="button"
@@ -513,66 +527,117 @@ export function AiAssistantDrawer({
                               ) : (
                                 <ChevronDown className="h-3 w-3" />
                               )}
-                              <span>
-                                تفاصيل التنفيذ ({msg.executedLog.length} خطوات)
-                              </span>
+                              <span>سجل الخطوات ({msg.steps.length})</span>
                             </button>
                             {logExpanded && (
-                              <ul className="mt-1.5 space-y-1 text-[11px] text-zinc-600 list-disc ps-4">
-                                {msg.executedLog.map((step, i) => (
-                                  <li key={i}>{step}</li>
+                              <ul className="mt-1.5 space-y-1">
+                                {msg.steps.map((s) => (
+                                  <li
+                                    key={s.id}
+                                    className="flex items-start gap-1.5 text-[11px] text-zinc-600"
+                                  >
+                                    {s.status === 'done' ? (
+                                      <CheckCircle2 className="h-3 w-3 text-teal-700 shrink-0 mt-0.5" />
+                                    ) : (
+                                      <AlertCircle className="h-3 w-3 text-red-600 shrink-0 mt-0.5" />
+                                    )}
+                                    <div className="min-w-0">
+                                      <span>{s.label}</span>
+                                      {s.detail && (
+                                        <p className="text-[10px] text-red-600 font-mono break-all">
+                                          {s.detail}
+                                        </p>
+                                      )}
+                                    </div>
+                                  </li>
                                 ))}
                               </ul>
                             )}
                           </div>
                         )}
 
-                        {/* Per-step Undo & Publish controls */}
-                        {!isUser && !msg.error && (msg.undoSnapshot || (msg.modifiedScreenIds && msg.modifiedScreenIds.length > 0)) && (
-                          <div className="mt-2.5 pt-2 border-t border-zinc-100 flex flex-wrap items-center gap-2">
-                            {msg.undoSnapshot && (
-                              <button
-                                type="button"
-                                disabled={msg.undone || isBusy}
-                                onClick={() => handleUndo(msg)}
-                                className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer"
-                              >
-                                <RotateCcw className="h-3 w-3" />
-                                <span>{msg.undone ? 'تم التراجع' : 'تراجع (Undo)'}</span>
-                              </button>
-                            )}
-
-                            {!msg.undone &&
-                              msg.modifiedScreenIds &&
-                              msg.modifiedScreenIds.length > 0 && (
+                        {/* Undo & Publish Now actions */}
+                        {!isUser &&
+                          !msg.error &&
+                          (msg.undoSnapshot ||
+                            (msg.modifiedScreenIds &&
+                              msg.modifiedScreenIds.length > 0)) && (
+                            <div className="mt-2.5 pt-2 border-t border-zinc-100 flex flex-wrap items-center gap-2">
+                              {msg.undoSnapshot && (
                                 <button
                                   type="button"
-                                  disabled={msg.published || isBusy}
-                                  onClick={() => handlePublishNow(msg)}
-                                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium cursor-pointer disabled:opacity-50 ${
-                                    msg.published
-                                      ? 'border border-teal-200 bg-teal-50 text-teal-800'
-                                      : 'bg-[#0F766E] text-white hover:bg-[#115E59]'
-                                  }`}
+                                  disabled={msg.undone || isBusy}
+                                  onClick={() => handleUndo(msg)}
+                                  className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-white px-2 py-1 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-45 cursor-pointer"
                                 >
-                                  <UploadCloud className="h-3 w-3" />
+                                  <RotateCcw className="h-3 w-3" />
                                   <span>
-                                    {msg.published ? 'تم النشر' : 'نشر الآن'}
+                                    {msg.undone ? 'تم التراجع' : 'تراجع (Undo)'}
                                   </span>
                                 </button>
                               )}
-                          </div>
-                        )}
+
+                              {!msg.undone &&
+                                msg.modifiedScreenIds &&
+                                msg.modifiedScreenIds.length > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={msg.published || isBusy}
+                                    onClick={() => handlePublishNow(msg)}
+                                    className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium cursor-pointer disabled:opacity-50 ${
+                                      msg.published
+                                        ? 'border border-teal-200 bg-teal-50 text-teal-800'
+                                        : 'bg-[#0F766E] text-white hover:bg-[#115E59]'
+                                    }`}
+                                  >
+                                    <UploadCloud className="h-3 w-3" />
+                                    <span>
+                                      {msg.published ? 'تم النشر' : 'نشر الآن'}
+                                    </span>
+                                  </button>
+                                )}
+                            </div>
+                          )}
                       </div>
                     </div>
                   )
                 })
               )}
 
+              {/* Live step-by-step execution stream */}
               {running && (
-                <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-600 flex items-center gap-2">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-700" />
-                  <span>جاري التحليل وتنفيذ التعديلات...</span>
+                <div className="rounded-lg border border-zinc-200 bg-zinc-50/80 p-3 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-800">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-teal-700 shrink-0" />
+                    <span>الوكيل يعمل الآن...</span>
+                  </div>
+                  {liveSteps.length > 0 && (
+                    <ul className="space-y-1.5 ps-1 border-s-2 border-zinc-200 ms-1.5">
+                      {liveSteps.map((s) => (
+                        <li
+                          key={s.id}
+                          className="flex items-start gap-2 ps-2 text-[11px]"
+                        >
+                          {s.status === 'running' ? (
+                            <Loader2 className="h-3 w-3 animate-spin text-teal-700 shrink-0 mt-0.5" />
+                          ) : s.status === 'done' ? (
+                            <CheckCircle2 className="h-3 w-3 text-teal-700 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="h-3 w-3 text-red-600 shrink-0 mt-0.5" />
+                          )}
+                          <span
+                            className={
+                              s.status === 'error'
+                                ? 'text-red-700'
+                                : 'text-zinc-700'
+                            }
+                          >
+                            {s.label}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
@@ -594,7 +659,7 @@ export function AiAssistantDrawer({
                       submitPrompt(input)
                     }
                   }}
-                  placeholder="اطلب تعديلاً أو إنشاء تطبيق كامل بالعربية..."
+                  placeholder="اطلب تعديلاً دقيقاً أو إنشاء تطبيق متكامل..."
                   className="flex-1 resize-none rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-950 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/20 focus-visible:border-teal-700"
                 />
                 <button
