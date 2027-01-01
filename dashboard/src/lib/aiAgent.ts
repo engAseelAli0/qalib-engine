@@ -1,7 +1,9 @@
 import {
   FALLBACK_MODELS,
   getActiveModelName,
+  saveCachedGeminiModels,
   type AiSettings,
+  type GeminiModelInfo,
 } from './aiSettings'
 import { generateBlockId, normalizeScreenPayload } from './sduiTemplates'
 import type {
@@ -467,6 +469,101 @@ async function callGeminiOnce(params: {
   return { ok: true, text }
 }
 
+export async function fetchAvailableGeminiModels(
+  apiKey: string,
+): Promise<GeminiModelInfo[]> {
+  const cleanKey = apiKey.trim()
+  if (!cleanKey) {
+    throw new Error('أدخل مفتاح Gemini API أولاً لجلب النماذج المتاحة.')
+  }
+
+  const models: GeminiModelInfo[] = []
+  let pageToken: string | undefined
+
+  // Fetch up to 3 pages (300 models) so the user gets the complete list
+  for (let page = 0; page < 3; page++) {
+    const url = new URL(
+      'https://generativelanguage.googleapis.com/v1beta/models',
+    )
+    url.searchParams.set('pageSize', '100')
+    if (pageToken) url.searchParams.set('pageToken', pageToken)
+
+    const res = await fetch(url.toString(), {
+      method: 'GET',
+      headers: {
+        'x-goog-api-key': cleanKey,
+      },
+    })
+
+    if (!res.ok) {
+      let errMsg = `HTTP ${res.status}`
+      try {
+        const errJson = (await res.json()) as { error?: { message?: string } }
+        if (errJson?.error?.message) errMsg = errJson.error.message
+      } catch {
+        // ignore
+      }
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
+        throw new Error(`مفتاح Gemini API غير صالح (${res.status}): ${errMsg}`)
+      }
+      throw new Error(`تعذر جلب قائمة النماذج: ${errMsg}`)
+    }
+
+    const data = (await res.json()) as {
+      models?: {
+        name?: string
+        displayName?: string
+        description?: string
+        supportedGenerationMethods?: string[]
+      }[]
+      nextPageToken?: string
+    }
+
+    for (const m of data.models ?? []) {
+      const methods = m.supportedGenerationMethods ?? []
+      if (!methods.includes('generateContent')) continue
+      const rawName = (m.name ?? '').replace(/^models\//, '').trim()
+      if (!rawName) continue
+      // Skip non-text-chat specialized models like embedding/aqa/imagen/veo/tts
+      if (/^(embedding|text-embedding|aqa|imagen|veo|lyria)/i.test(rawName)) {
+        continue
+      }
+      models.push({
+        id: rawName,
+        displayName: m.displayName?.trim() || rawName,
+        description: m.description?.trim(),
+      })
+    }
+
+    if (!data.nextPageToken) break
+    pageToken = data.nextPageToken
+  }
+
+  // Sort newest / flash models to the top for fast selection
+  models.sort((a, b) => {
+    const score = (id: string) => {
+      let s = 0
+      if (id.includes('3.5')) s += 40
+      else if (id.includes('3.')) s += 30
+      else if (id.includes('2.5')) s += 20
+      else if (id.includes('2.0')) s += 10
+      if (id.includes('flash-lite')) s += 8
+      else if (id.includes('flash')) s += 6
+      else if (id.includes('pro')) s += 4
+      if (id.includes('exp') || id.includes('preview')) s -= 2
+      return s
+    }
+    const diff = score(b.id) - score(a.id)
+    return diff !== 0 ? diff : a.id.localeCompare(b.id)
+  })
+
+  if (models.length > 0) {
+    saveCachedGeminiModels(models)
+  }
+
+  return models
+}
+
 export async function runAiAppBuilderAgent(params: {
   settings: AiSettings
   prompt: string
@@ -492,17 +589,34 @@ export async function runAiAppBuilderAgent(params: {
     history: params.history,
   })
 
-  // Automatic 1-time fallback if 404 or deprecated/unsupported model error
-  const isModelNotFound =
+  // Automatic fallback if 404 or retired/unavailable/unsupported model error
+  const isModelUnavailable =
     !result.ok &&
     (result.status === 404 ||
-      /not found|deprecated|no longer supported|not supported/i.test(
+      /not found|no longer available|deprecated|no longer supported|not supported/i.test(
         result.message,
       ))
 
-  if (isModelNotFound) {
-    const fallbackModel =
-      FALLBACK_MODELS.find((m) => m !== primaryModel) ?? 'gemini-2.0-flash'
+  if (!result.ok && isModelUnavailable) {
+    // Check if the error message itself recommends a specific model (e.g. models/gemini-3.5-flash-lite)
+    const suggestedMatch = result.message.match(/models\/([a-z0-9.-]+)/i)
+    let fallbackModel =
+      suggestedMatch?.[1] && suggestedMatch[1] !== primaryModel
+        ? suggestedMatch[1]
+        : FALLBACK_MODELS.find((m) => m !== primaryModel) ??
+          'gemini-3.5-flash-lite'
+
+    // If static fallback equals primary, dynamically query ListModels for a live model
+    if (fallbackModel === primaryModel) {
+      try {
+        const liveModels = await fetchAvailableGeminiModels(apiKey)
+        const liveCandidate = liveModels.find((m) => m.id !== primaryModel)
+        if (liveCandidate) fallbackModel = liveCandidate.id
+      } catch {
+        // keep static fallback
+      }
+    }
+
     usedModel = fallbackModel
     usedFallback = true
     result = await callGeminiOnce({

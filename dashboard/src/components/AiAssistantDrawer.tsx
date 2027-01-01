@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   Sparkles,
   X,
@@ -12,8 +12,10 @@ import {
   ChevronDown,
   ChevronUp,
   Trash2,
+  RefreshCw,
 } from 'lucide-react'
 import {
+  fetchAvailableGeminiModels,
   runAiAppBuilderAgent,
   type AiChatTurn,
   type AiWorkspaceContext,
@@ -25,9 +27,11 @@ import {
 } from '../lib/aiExecutor'
 import {
   getActiveModelName,
+  loadCachedGeminiModels,
   saveAiSettings,
   type AiExecutionMode,
   type AiSettings,
+  type GeminiModelInfo,
 } from '../lib/aiSettings'
 
 interface AssistantMessage {
@@ -74,7 +78,46 @@ export function AiAssistantDrawer({
   const [busyMessageId, setBusyMessageId] = useState<string | null>(null)
   const [messages, setMessages] = useState<AssistantMessage[]>([])
   const [expandedLogs, setExpandedLogs] = useState<Record<string, boolean>>({})
+  const [availableModels, setAvailableModels] = useState<GeminiModelInfo[]>(() =>
+    loadCachedGeminiModels(),
+  )
+  const [refreshingModels, setRefreshingModels] = useState(false)
   const listRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open || !settings.apiKey.trim()) return
+    setAvailableModels(loadCachedGeminiModels())
+    setRefreshingModels(true)
+    fetchAvailableGeminiModels(settings.apiKey)
+      .then((list) => {
+        if (list.length > 0) setAvailableModels(list)
+      })
+      .catch(() => {
+        // Keep cached models silently
+      })
+      .finally(() => setRefreshingModels(false))
+  }, [open, settings.apiKey])
+
+  async function handleRefreshModels() {
+    if (!settings.apiKey.trim() || refreshingModels) return
+    setRefreshingModels(true)
+    try {
+      const list = await fetchAvailableGeminiModels(settings.apiKey)
+      if (list.length > 0) setAvailableModels(list)
+    } finally {
+      setRefreshingModels(false)
+    }
+  }
+
+  function handleModelSwitch(nextModelId: string) {
+    const next: AiSettings = {
+      ...settings,
+      model: nextModelId,
+      useCustomModel: false,
+    }
+    saveAiSettings(next)
+    onUpdateSettings(next)
+  }
 
   function scrollToBottom() {
     setTimeout(() => {
@@ -330,6 +373,47 @@ export function AiAssistantDrawer({
                 </button>
               </div>
             </div>
+
+            {/* Live Model Switcher Bar */}
+            {hasApiKey && (
+              <div className="border-b border-zinc-100 bg-white px-4 py-1.5 flex items-center gap-2">
+                <span className="text-[10px] font-medium text-zinc-500 shrink-0">
+                  الموديل:
+                </span>
+                <select
+                  aria-label="تبديل موديل الذكاء الاصطناعي"
+                  dir="ltr"
+                  value={getActiveModelName(settings)}
+                  onChange={(e) => handleModelSwitch(e.target.value)}
+                  className="flex-1 min-w-0 rounded border border-zinc-200 bg-zinc-50/70 px-2 py-1 text-[11px] font-mono text-zinc-800 focus-visible:outline-none focus-visible:border-teal-700 cursor-pointer"
+                >
+                  {!availableModels.some(
+                    (m) => m.id === getActiveModelName(settings),
+                  ) && (
+                    <option value={getActiveModelName(settings)}>
+                      {getActiveModelName(settings)}
+                    </option>
+                  )}
+                  {availableModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={refreshingModels}
+                  onClick={handleRefreshModels}
+                  title="تحديث قائمة النماذج المتاحة"
+                  className="rounded border border-zinc-200 bg-white p-1 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900 disabled:opacity-45 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${refreshingModels ? 'animate-spin' : ''}`}
+                    strokeWidth={1.75}
+                  />
+                </button>
+              </div>
+            )}
 
             {/* Missing API Key Banner */}
             {!hasApiKey && (

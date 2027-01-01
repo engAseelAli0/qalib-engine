@@ -1,11 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Eye, EyeOff, KeyRound, Trash2, X, ShieldCheck } from 'lucide-react'
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Trash2,
+  X,
+  ShieldCheck,
+  RefreshCw,
+  Loader2,
+} from 'lucide-react'
+import { fetchAvailableGeminiModels } from '../lib/aiAgent'
 import {
   AI_MODEL_PRESETS,
   clearAiApiKey,
+  loadCachedGeminiModels,
   saveAiSettings,
   type AiExecutionMode,
   type AiSettings,
+  type GeminiModelInfo,
 } from '../lib/aiSettings'
 
 interface AiSettingsModalProps {
@@ -30,6 +42,12 @@ export function AiSettingsModal({
     settings.executionMode,
   )
 
+  const [models, setModels] = useState<GeminiModelInfo[]>(() =>
+    loadCachedGeminiModels(),
+  )
+  const [fetchingModels, setFetchingModels] = useState(false)
+  const [modelsError, setModelsError] = useState<string | null>(null)
+
   useEffect(() => {
     if (!open) return
     setApiKey(settings.apiKey)
@@ -38,9 +56,50 @@ export function AiSettingsModal({
     setUseCustomModel(settings.useCustomModel)
     setCustomModel(settings.customModel)
     setExecutionMode(settings.executionMode)
+    setModels(loadCachedGeminiModels())
+    setModelsError(null)
+
+    if (settings.apiKey.trim()) {
+      setFetchingModels(true)
+      fetchAvailableGeminiModels(settings.apiKey)
+        .then((list) => {
+          if (list.length > 0) {
+            setModels(list)
+            setModel((prev) =>
+              list.some((m) => m.id === prev) ? prev : list[0].id,
+            )
+          }
+        })
+        .catch(() => {
+          // Keep cached/preset models silently on auto-fetch
+        })
+        .finally(() => setFetchingModels(false))
+    }
   }, [open, settings])
 
   if (!open) return null
+
+  async function handleFetchModels() {
+    setModelsError(null)
+    setFetchingModels(true)
+    try {
+      const list = await fetchAvailableGeminiModels(apiKey)
+      if (list.length === 0) {
+        setModelsError('لم يتم العثور على نماذج تدعم generateContent لهذا المفتاح.')
+        return
+      }
+      setModels(list)
+      if (!list.some((m) => m.id === model)) {
+        setModel(list[0].id)
+      }
+    } catch (err) {
+      setModelsError(
+        err instanceof Error ? err.message : 'تعذر جلب قائمة النماذج.',
+      )
+    } finally {
+      setFetchingModels(false)
+    }
+  }
 
   function handleSave(e: FormEvent) {
     e.preventDefault()
@@ -59,6 +118,7 @@ export function AiSettingsModal({
   function handleDeleteKey() {
     clearAiApiKey()
     setApiKey('')
+    setModels(AI_MODEL_PRESETS)
     const next: AiSettings = {
       apiKey: '',
       model,
@@ -144,28 +204,55 @@ export function AiSettingsModal({
               <ShieldCheck className="h-3.5 w-3.5 text-teal-700 shrink-0 mt-0.5" />
               <span>
                 يُحفظ المفتاح محلياً في <code className="font-mono">localStorage</code>{' '}
-                فقط داخل متصفحك ويُرسل عبر ترويسة <code className="font-mono">x-goog-api-key</code>.
+                فقط ويُرسل عبر ترويسة <code className="font-mono">x-goog-api-key</code>.
               </span>
             </div>
           </div>
 
-          {/* Model selection */}
+          {/* Live Model selection */}
           <div className="space-y-2">
-            <label className="block text-xs font-medium text-zinc-700">
-              الموديل المستخدم
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-medium text-zinc-700">
+                الموديل المستخدم{' '}
+                <span className="font-mono text-[11px] text-zinc-400">
+                  ({models.length})
+                </span>
+              </label>
+              <button
+                type="button"
+                disabled={fetchingModels || !apiKey.trim()}
+                onClick={handleFetchModels}
+                className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-45 cursor-pointer"
+              >
+                {fetchingModels ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-3 w-3" />
+                )}
+                <span>جلب كل النماذج</span>
+              </button>
+            </div>
+
             <select
               disabled={useCustomModel}
+              dir="ltr"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              className="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 disabled:opacity-50"
+              className="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-xs font-mono text-zinc-900 disabled:opacity-50"
             >
-              {AI_MODEL_PRESETS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
+              {!models.some((m) => m.id === model) && (
+                <option value={model}>{model}</option>
+              )}
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.id} — {m.displayName}
                 </option>
               ))}
             </select>
+
+            {modelsError && (
+              <p className="text-[11px] text-red-600">{modelsError}</p>
+            )}
 
             <label className="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer pt-1">
               <input
@@ -174,7 +261,7 @@ export function AiSettingsModal({
                 onChange={(e) => setUseCustomModel(e.target.checked)}
                 className="accent-[#0F766E]"
               />
-              <span>استخدام اسم موديل مخصص</span>
+              <span>إدخال اسم موديل مخصص يدوياً</span>
             </label>
 
             {useCustomModel && (
@@ -183,13 +270,10 @@ export function AiSettingsModal({
                 dir="ltr"
                 value={customModel}
                 onChange={(e) => setCustomModel(e.target.value)}
-                placeholder="gemini-2.5-pro"
+                placeholder="gemini-3.5-flash-lite"
                 className="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-mono text-zinc-950 focus-visible:outline-none focus-visible:border-teal-700"
               />
             )}
-            <p className="text-[11px] text-zinc-500">
-              في حال عاد الموديل المختار بخطأ 404 أو توقف دعمه، يعيد المساعد المحاولة تلقائياً بموديل بديل.
-            </p>
           </div>
 
           {/* Default execution mode */}

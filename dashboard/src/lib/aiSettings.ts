@@ -1,5 +1,11 @@
 export type AiExecutionMode = 'draft' | 'auto_publish'
 
+export interface GeminiModelInfo {
+  id: string
+  displayName: string
+  description?: string
+}
+
 export interface AiSettings {
   apiKey: string
   model: string
@@ -8,17 +14,30 @@ export interface AiSettings {
   executionMode: AiExecutionMode
 }
 
-export const AI_MODEL_PRESETS: { value: string; label: string }[] = [
-  { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (افتراضي — مجاني وسريع)' },
-  { value: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite (خفيف جداً)' },
-  { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (بديل مستقر)' },
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite'
+
+export const AI_MODEL_PRESETS: GeminiModelInfo[] = [
+  {
+    id: 'gemini-3.5-flash-lite',
+    displayName: 'Gemini 3.5 Flash-Lite (افتراضي)',
+  },
+  {
+    id: 'gemini-3.5-flash',
+    displayName: 'Gemini 3.5 Flash',
+  },
+  {
+    id: 'gemini-2.5-flash-lite',
+    displayName: 'Gemini 2.5 Flash-Lite',
+  },
 ]
 
 export const FALLBACK_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
   'gemini-2.5-flash-lite',
 ]
+
+const RETIRED_DEFAULTS = new Set(['gemini-2.5-flash', 'gemini-2.0-flash'])
 
 const STORAGE_KEYS = {
   apiKey: 'qalib_ai_gemini_api_key',
@@ -26,12 +45,17 @@ const STORAGE_KEYS = {
   customModel: 'qalib_ai_gemini_custom_model',
   useCustomModel: 'qalib_ai_gemini_use_custom',
   executionMode: 'qalib_ai_execution_mode',
+  cachedModels: 'qalib_ai_gemini_cached_models',
 } as const
 
 export function loadAiSettings(): AiSettings {
   try {
     const apiKey = localStorage.getItem(STORAGE_KEYS.apiKey) ?? ''
-    const model = localStorage.getItem(STORAGE_KEYS.model) || 'gemini-2.5-flash'
+    const storedModel = localStorage.getItem(STORAGE_KEYS.model) || ''
+    const model =
+      !storedModel || RETIRED_DEFAULTS.has(storedModel)
+        ? DEFAULT_GEMINI_MODEL
+        : storedModel
     const customModel = localStorage.getItem(STORAGE_KEYS.customModel) ?? ''
     const useCustomModel =
       localStorage.getItem(STORAGE_KEYS.useCustomModel) === 'true'
@@ -49,7 +73,7 @@ export function loadAiSettings(): AiSettings {
   } catch {
     return {
       apiKey: '',
-      model: 'gemini-2.5-flash',
+      model: DEFAULT_GEMINI_MODEL,
       customModel: '',
       useCustomModel: false,
       executionMode: 'draft',
@@ -70,11 +94,32 @@ export function saveAiSettings(settings: AiSettings): void {
 
 export function clearAiApiKey(): void {
   localStorage.removeItem(STORAGE_KEYS.apiKey)
+  localStorage.removeItem(STORAGE_KEYS.cachedModels)
+}
+
+export function loadCachedGeminiModels(): GeminiModelInfo[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.cachedModels)
+    if (!raw) return AI_MODEL_PRESETS
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed) || parsed.length === 0) return AI_MODEL_PRESETS
+    return parsed as GeminiModelInfo[]
+  } catch {
+    return AI_MODEL_PRESETS
+  }
+}
+
+export function saveCachedGeminiModels(models: GeminiModelInfo[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.cachedModels, JSON.stringify(models))
+  } catch {
+    // ignore quota errors
+  }
 }
 
 export function getActiveModelName(settings: AiSettings): string {
   if (settings.useCustomModel && settings.customModel.trim()) {
     return settings.customModel.trim()
   }
-  return settings.model || 'gemini-2.5-flash'
+  return settings.model || DEFAULT_GEMINI_MODEL
 }
