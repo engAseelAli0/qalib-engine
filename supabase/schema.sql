@@ -163,7 +163,18 @@ REVOKE ALL ON FUNCTION public.has_tenant_role(uuid, text[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.has_tenant_role(uuid, text[]) TO authenticated;
 
 -- ============================================================================
--- 5. ROW LEVEL SECURITY (RLS)
+-- 5. TABLE PRIVILEGES (Explicit GRANTs to prevent 42501 permission denied)
+-- ============================================================================
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT ON public.tenants, public.tenant_configs, public.screens TO anon, authenticated;
+GRANT INSERT ON public.screen_submissions TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.tenant_members TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.tenants, public.tenant_configs, public.screens TO authenticated;
+GRANT SELECT ON public.screen_submissions TO authenticated;
+
+-- ============================================================================
+-- 6. ROW LEVEL SECURITY (RLS)
 -- ============================================================================
 
 ALTER TABLE public.tenants            ENABLE ROW LEVEL SECURITY;

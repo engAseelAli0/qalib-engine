@@ -159,12 +159,33 @@ class _TenantSelectorScreenState extends State<TenantSelectorScreen> {
                                     .withValues(alpha: 0.25),
                               ),
                             ),
-                            child: Text(
-                              controller.errorMessage!,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.error,
-                                fontWeight: FontWeight.w500,
-                              ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  controller.errorMessage!,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.error,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                if (controller.errorDetail != null &&
+                                    controller.errorDetail!.isNotEmpty) ...[
+                                  const SizedBox(height: 6),
+                                  Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: SelectableText(
+                                      controller.errorDetail!,
+                                      style: QalibTypography.mono(
+                                        fontSize: 11,
+                                        color: theme.colorScheme.error
+                                            .withValues(alpha: 0.85),
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ],

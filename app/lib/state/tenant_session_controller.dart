@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/local_cache_service.dart';
 import '../data/supabase_sdui_repository.dart';
@@ -34,6 +36,7 @@ class TenantSessionController extends ChangeNotifier {
   bool _isRealtimeConnected = false;
   bool _showTenantSelector = false;
   String? _errorMessage;
+  String? _errorDetail;
 
   Future<void> Function()? _unsubscribeRealtime;
   String? _subscribedTenantId;
@@ -53,6 +56,7 @@ class TenantSessionController extends ChangeNotifier {
   bool get isRealtimeConnected => _isRealtimeConnected;
   bool get showTenantSelector => _showTenantSelector || _activeBundle == null;
   String? get errorMessage => _errorMessage;
+  String? get errorDetail => _errorDetail;
 
   bool get isMaintenanceMode => activeConfig?.isMaintenanceMode == true;
 
@@ -82,6 +86,7 @@ class TenantSessionController extends ChangeNotifier {
   Future<void> initialize() async {
     _isBootstrapping = true;
     _errorMessage = null;
+    _errorDetail = null;
     notifyListeners();
 
     try {
@@ -112,7 +117,10 @@ class TenantSessionController extends ChangeNotifier {
         _showTenantSelector = true;
       }
 
-      unawaited(_refreshActiveTenants(silent: true));
+      // Surface errors on initial selector load when no cached tenants exist.
+      await _refreshActiveTenants(
+        silent: _activeTenants.isNotEmpty || _activeBundle != null,
+      );
     } finally {
       _isBootstrapping = false;
       notifyListeners();
@@ -123,8 +131,9 @@ class TenantSessionController extends ChangeNotifier {
   void openTenantSelector() {
     _showTenantSelector = true;
     _errorMessage = null;
+    _errorDetail = null;
     notifyListeners();
-    unawaited(_refreshActiveTenants(silent: true));
+    unawaited(_refreshActiveTenants(silent: _activeTenants.isNotEmpty));
   }
 
   /// Closes the tenant selector if an active tenant is already loaded.
@@ -132,6 +141,7 @@ class TenantSessionController extends ChangeNotifier {
     if (_activeBundle == null) return;
     _showTenantSelector = false;
     _errorMessage = null;
+    _errorDetail = null;
     notifyListeners();
   }
 
@@ -144,11 +154,13 @@ class TenantSessionController extends ChangeNotifier {
     final slug = rawSlug.trim().toLowerCase();
     if (slug.isEmpty) {
       _errorMessage = 'يرجى إدخال معرّف التطبيق (slug) مثل clinic-noor';
+      _errorDetail = null;
       notifyListeners();
       return false;
     }
 
     _errorMessage = null;
+    _errorDetail = null;
 
     // 1. Instant offline cache hit if available.
     final cached = await cache.loadTenantBundle(slug);
@@ -171,6 +183,7 @@ class TenantSessionController extends ChangeNotifier {
       if (remote == null) {
         if (!silentErrors) {
           _errorMessage = 'لم يتم العثور على تطبيق نشط بالمعرّف "$slug".';
+          _errorDetail = null;
         }
         return false;
       }
@@ -181,10 +194,11 @@ class TenantSessionController extends ChangeNotifier {
       await cache.saveTenantBundle(remote);
       _attachRealtime(remote.tenant.id);
       return true;
-    } catch (_) {
+    } catch (error) {
       if (!silentErrors) {
         _errorMessage =
             'تعذر الاتصال بالخادم حالياً. تأكد من اتصال الإنترنت وإعدادات Supabase.';
+        _errorDetail = formatDiagnosticError(error);
       }
       return false;
     } finally {
@@ -198,14 +212,12 @@ class TenantSessionController extends ChangeNotifier {
     final current = _activeBundle;
     if (current == null) return;
 
+    _isSyncing = true;
     if (!silent) {
-      _isSyncing = true;
       _errorMessage = null;
-      notifyListeners();
-    } else {
-      _isSyncing = true;
-      notifyListeners();
+      _errorDetail = null;
     }
+    notifyListeners();
 
     try {
       final fresh = await repository.fetchTenantBundleBySlug(
@@ -233,14 +245,42 @@ class TenantSessionController extends ChangeNotifier {
     try {
       final tenants = await repository.fetchActiveTenants();
       _activeTenants = tenants;
+      if (!silent) {
+        _errorMessage = null;
+        _errorDetail = null;
+      }
       await cache.saveActiveTenants(tenants);
       notifyListeners();
-    } catch (_) {
+    } catch (error) {
       if (!silent) {
-        _errorMessage = 'تعذر تحديث قائمة التطبيقات المتاحة.';
+        _errorMessage = 'تعذر تحميل قائمة التطبيقات النشطة من Supabase.';
+        _errorDetail = formatDiagnosticError(error);
         notifyListeners();
       }
     }
+  }
+
+  /// Returns a concise, actionable diagnostic tag for runtime exceptions so
+  /// network, DNS, SSL, or PostgREST permission errors are never hidden.
+  static String formatDiagnosticError(Object error) {
+    if (error is PostgrestException) {
+      final code = (error.code != null && error.code!.isNotEmpty)
+          ? ' [${error.code}]'
+          : '';
+      return 'PostgrestException$code: ${error.message}';
+    }
+    if (error is SocketException) {
+      final osMsg = error.osError?.message ?? '';
+      final suffix = osMsg.isNotEmpty ? ' ($osMsg)' : '';
+      return 'SocketException: ${error.message}$suffix';
+    }
+    if (error is TimeoutException) {
+      return 'TimeoutException: انتهت مهلة الاتصال بالخادم';
+    }
+    if (error is HandshakeException) {
+      return 'HandshakeException: ${error.message}';
+    }
+    return '${error.runtimeType}: $error';
   }
 
   /// Navigates to a route inside the active tenant.
