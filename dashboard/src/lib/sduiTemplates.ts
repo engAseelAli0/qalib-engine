@@ -14,6 +14,31 @@ export interface BlockTypeMeta {
 
 export const SDUI_BLOCK_CATALOG: BlockTypeMeta[] = [
   {
+    type: 'floating_hero',
+    label: 'واجهة بصرية عريضة (Floating Hero)',
+    description: 'صورة غلاف تندمج بالخلفية مع عنوان بارز وزر عائم بدون صندوق',
+  },
+  {
+    type: 'bento_grid',
+    label: 'شبكة بينتو (Bento Grid)',
+    description: 'خلايا غير متماثلة بأحجام متعددة (full / half / tall) لعرض مميز',
+  },
+  {
+    type: 'story_strip',
+    label: 'شريط قصص وعروض (Story Strip)',
+    description: 'شريط أفقي من دوائر أو بطاقات قصيرة للعروض والتصنيفات السريعة',
+  },
+  {
+    type: 'editorial_list',
+    label: 'قائمة تحريرية (Editorial List)',
+    description: 'قائمة أنيقة بدون بطاقات تفصلها خطوط رفيعة 1px مع تركيز على النص والسعر',
+  },
+  {
+    type: 'category_tabs',
+    label: 'تبويبات تصنيفات (Category Tabs)',
+    description: 'شريط تبويبات أفقي يبدّل محتوى القائمة مباشرة بدون شريط تمرير',
+  },
+  {
     type: 'hero_banner',
     label: 'بانر رئيسي',
     description: 'عنوان بارز مع شارة ووصف وصورة وزر إجراء',
@@ -88,8 +113,9 @@ export interface DesignPresetDefinition {
     colorMode: 'light' | 'dark'
     radiusPreset: 'sharp' | 'rounded' | 'pill'
     cardStyle: 'flat' | 'outlined' | 'elevated'
+    surfaceLanguage: 'classic' | 'editorial' | 'glass' | 'bold'
     headerStyle: 'standard' | 'transparent' | 'centered'
-    navStyle: 'docked' | 'floating' | 'drawer'
+    navStyle: 'docked' | 'floating' | 'drawer' | 'top_tabs'
     primary: string
     secondary: string
     accent: string
@@ -107,12 +133,13 @@ export const DESIGN_PRESETS: DesignPresetDefinition[] = [
   {
     id: 'medical_clean',
     name: 'عيادة نظيفة (Medical Clean)',
-    subtitle: 'Tajawal · حواف ناعمة · Outlined · شريط ثابت',
+    subtitle: 'Tajawal · Classic · Outlined · شريط ثابت',
     tokens: {
       fontFamily: 'Tajawal',
       colorMode: 'light',
       radiusPreset: 'rounded',
       cardStyle: 'outlined',
+      surfaceLanguage: 'classic',
       headerStyle: 'standard',
       navStyle: 'docked',
       primary: '#0F766E',
@@ -126,13 +153,14 @@ export const DESIGN_PRESETS: DesignPresetDefinition[] = [
   {
     id: 'luxury_dark',
     name: 'فاخر داكن (Luxury Dark)',
-    subtitle: 'Almarai · وضع داكن · حواف مستديرة · شريط عائم',
+    subtitle: 'Almarai · Glass داكن · كبسولة عائمة',
     tokens: {
       fontFamily: 'Almarai',
       colorMode: 'dark',
       radiusPreset: 'rounded',
       cardStyle: 'outlined',
-      headerStyle: 'centered',
+      surfaceLanguage: 'glass',
+      headerStyle: 'transparent',
       navStyle: 'floating',
       primary: '#D97706',
       secondary: '#F59E0B',
@@ -145,12 +173,13 @@ export const DESIGN_PRESETS: DesignPresetDefinition[] = [
   {
     id: 'modern_store',
     name: 'متجر عصري (Modern Store)',
-    subtitle: 'Cairo · Elevated · شريط عائم · زر واتساب عائم',
+    subtitle: 'Cairo · Bold · كبسولة عائمة · واتساب عائم',
     tokens: {
       fontFamily: 'Cairo',
       colorMode: 'light',
       radiusPreset: 'rounded',
       cardStyle: 'elevated',
+      surfaceLanguage: 'bold',
       headerStyle: 'centered',
       navStyle: 'floating',
       primary: '#18181B',
@@ -163,15 +192,16 @@ export const DESIGN_PRESETS: DesignPresetDefinition[] = [
   },
   {
     id: 'corporate_formal',
-    name: 'مؤسسي رسمي (Corporate)',
-    subtitle: 'IBM Plex · حواف حادة · Flat · قائمة جانبية',
+    name: 'تحريري / مؤسسي (Editorial)',
+    subtitle: 'IBM Plex · بدون بطاقات · تبويبات علوية',
     tokens: {
       fontFamily: 'IBM Plex Sans Arabic',
       colorMode: 'light',
       radiusPreset: 'sharp',
       cardStyle: 'flat',
+      surfaceLanguage: 'editorial',
       headerStyle: 'standard',
-      navStyle: 'drawer',
+      navStyle: 'top_tabs',
       primary: '#1D4ED8',
       secondary: '#0F766E',
       accent: '#475569',
@@ -244,6 +274,156 @@ export function createDefaultBlock(type: SduiBlockType): SduiBlock {
   const id = generateBlockId(type)
 
   switch (type) {
+    case 'floating_hero':
+      return {
+        id,
+        type,
+        props: {
+          eyebrow: 'مختارات الموسم',
+          title: 'تجربة مصممة بعناية لكل تفصيلة',
+          subtitle: 'اكتشف تشكيلتنا المختارة بأعلى جودة وخدمة سريعة.',
+          image_url: '',
+          background_color: '#0F172A',
+          cta_label: 'استكشف الآن',
+          cta_action: 'navigate:/home',
+        },
+      }
+    case 'bento_grid':
+      return {
+        id,
+        type,
+        props: {
+          title: 'أبرز الأقسام',
+          cells: [
+            {
+              id: generateBlockId('cell'),
+              span: 'full',
+              title: 'العرض الرئيسي لهذا الأسبوع',
+              subtitle: 'تشكيلة حصرية متوفرة لفترة محدودة',
+              meta: 'خصم 25%',
+              icon: 'star_rounded',
+              image_url: '',
+              action: 'navigate:/home',
+            },
+            {
+              id: generateBlockId('cell'),
+              span: 'half',
+              title: 'الأكثر طلباً',
+              subtitle: 'تقييم 4.9',
+              meta: '120+ صنف',
+              icon: 'shopping_bag_rounded',
+              image_url: '',
+              action: 'navigate:/home',
+            },
+            {
+              id: generateBlockId('cell'),
+              span: 'half',
+              title: 'توصيل فوري',
+              subtitle: 'خلال 30 دقيقة',
+              meta: 'متاح الآن',
+              icon: 'rocket_launch_rounded',
+              image_url: '',
+              action: 'navigate:/home',
+            },
+          ],
+        },
+      }
+    case 'story_strip':
+      return {
+        id,
+        type,
+        props: {
+          style: 'circle',
+          items: [
+            {
+              id: generateBlockId('story'),
+              label: 'جديد اليوم',
+              badge: 'جديد',
+              icon: 'star_rounded',
+              image_url: '',
+              action: 'navigate:/home',
+            },
+            {
+              id: generateBlockId('story'),
+              label: 'عروض خاصة',
+              badge: '20%',
+              icon: 'shopping_bag_rounded',
+              image_url: '',
+              action: 'navigate:/home',
+            },
+            {
+              id: generateBlockId('story'),
+              label: 'الأكثر مبيعاً',
+              badge: '',
+              icon: 'workspace_premium_rounded',
+              image_url: '',
+              action: 'navigate:/home',
+            },
+          ],
+        },
+      }
+    case 'editorial_list':
+      return {
+        id,
+        type,
+        props: {
+          title: 'القائمة المختارة',
+          items: [
+            {
+              id: generateBlockId('ed'),
+              title: 'العنصر الأول في القائمة',
+              subtitle: 'وصف تحريري واضح ومختصر يبرز القيمة بدون ازدحام',
+              price: '45 ر.س',
+              tag: 'مميز',
+              action: 'navigate:/home',
+            },
+            {
+              id: generateBlockId('ed'),
+              title: 'العنصر الثاني في القائمة',
+              subtitle: 'تفاصيل دقيقة مع تركيز على التايبوجرافي',
+              price: '60 ر.س',
+              tag: '',
+              action: 'navigate:/home',
+            },
+          ],
+        },
+      }
+    case 'category_tabs':
+      return {
+        id,
+        type,
+        props: {
+          title: 'تصفح حسب التصنيف',
+          tabs: [
+            {
+              id: generateBlockId('ctab'),
+              label: 'الأكثر طلباً',
+              items: [
+                {
+                  id: generateBlockId('citem'),
+                  title: 'المنتج الأول',
+                  subtitle: 'وصف قصير وواضح',
+                  price: '35 ر.س',
+                  action: 'navigate:/home',
+                },
+              ],
+            },
+            {
+              id: generateBlockId('ctab'),
+              label: 'جديدنا',
+              items: [
+                {
+                  id: generateBlockId('citem'),
+                  title: 'إصدار حديث',
+                  subtitle: 'وصل للتو بكمية محدودة',
+                  price: '55 ر.س',
+                  action: 'navigate:/home',
+                },
+              ],
+            },
+          ],
+        },
+      }
     case 'hero_banner':
       return {
         id,
@@ -503,6 +683,14 @@ export function normalizeTheme(theme?: ThemeJson | null): NormalizedTheme {
       ? theme.card_style
       : 'outlined'
 
+  const surfaceLanguage =
+    theme?.surface_language === 'classic' ||
+    theme?.surface_language === 'editorial' ||
+    theme?.surface_language === 'glass' ||
+    theme?.surface_language === 'bold'
+      ? theme.surface_language
+      : 'classic'
+
   const headerStyle =
     theme?.header_style === 'standard' ||
     theme?.header_style === 'transparent' ||
@@ -513,7 +701,8 @@ export function normalizeTheme(theme?: ThemeJson | null): NormalizedTheme {
   const navStyle =
     theme?.nav_style === 'docked' ||
     theme?.nav_style === 'floating' ||
-    theme?.nav_style === 'drawer'
+    theme?.nav_style === 'drawer' ||
+    theme?.nav_style === 'top_tabs'
       ? theme.nav_style
       : 'docked'
 
@@ -538,6 +727,7 @@ export function normalizeTheme(theme?: ThemeJson | null): NormalizedTheme {
     radiusPreset,
     colorMode,
     cardStyle,
+    surfaceLanguage,
     headerStyle,
     navStyle,
     floatingAction: {

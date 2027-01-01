@@ -5,9 +5,11 @@ enum QalibColorMode { light, dark }
 
 enum QalibCardStyle { flat, outlined, elevated }
 
+enum QalibSurfaceLanguage { classic, editorial, glass, bold }
+
 enum QalibHeaderStyle { standard, transparent, centered }
 
-enum QalibNavStyle { docked, floating, drawer }
+enum QalibNavStyle { docked, floating, drawer, topTabs }
 
 enum QalibFloatingActionType { none, whatsapp, call, navigate }
 
@@ -132,6 +134,7 @@ class DynamicThemeConfig {
     this.fontFamily,
     this.colorMode = QalibColorMode.light,
     this.cardStyle = QalibCardStyle.outlined,
+    this.surfaceLanguage = QalibSurfaceLanguage.classic,
     this.headerStyle = QalibHeaderStyle.standard,
     this.navStyle = QalibNavStyle.docked,
     this.floatingAction = QalibFloatingActionConfig.none,
@@ -153,6 +156,7 @@ class DynamicThemeConfig {
   final String? fontFamily;
   final QalibColorMode colorMode;
   final QalibCardStyle cardStyle;
+  final QalibSurfaceLanguage surfaceLanguage;
   final QalibHeaderStyle headerStyle;
   final QalibNavStyle navStyle;
   final QalibFloatingActionConfig floatingAction;
@@ -203,6 +207,15 @@ class DynamicThemeConfig {
       _ => QalibCardStyle.outlined,
     };
 
+    final rawSurfaceLang =
+        (json['surface_language'] ?? 'classic').toString().trim().toLowerCase();
+    final surfaceLanguage = switch (rawSurfaceLang) {
+      'editorial' => QalibSurfaceLanguage.editorial,
+      'glass' => QalibSurfaceLanguage.glass,
+      'bold' => QalibSurfaceLanguage.bold,
+      _ => QalibSurfaceLanguage.classic,
+    };
+
     final rawHeaderStyle =
         (json['header_style'] ?? 'standard').toString().trim().toLowerCase();
     final headerStyle = switch (rawHeaderStyle) {
@@ -216,6 +229,7 @@ class DynamicThemeConfig {
     final navStyle = switch (rawNavStyle) {
       'floating' => QalibNavStyle.floating,
       'drawer' => QalibNavStyle.drawer,
+      'top_tabs' => QalibNavStyle.topTabs,
       _ => QalibNavStyle.docked,
     };
 
@@ -268,6 +282,7 @@ class DynamicThemeConfig {
       fontFamily: (rawFont != null && rawFont.isNotEmpty) ? rawFont : null,
       colorMode: colorMode,
       cardStyle: cardStyle,
+      surfaceLanguage: surfaceLanguage,
       headerStyle: headerStyle,
       navStyle: navStyle,
       floatingAction: floatingAction,
@@ -562,6 +577,7 @@ class DynamicThemeConfig {
           textSecondary: textSecondary,
           colorMode: colorMode,
           cardStyle: cardStyle,
+          surfaceLanguage: surfaceLanguage,
           headerStyle: headerStyle,
           navStyle: navStyle,
           floatingAction: floatingAction,
@@ -584,6 +600,7 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
     required this.textSecondary,
     this.colorMode = QalibColorMode.light,
     this.cardStyle = QalibCardStyle.outlined,
+    this.surfaceLanguage = QalibSurfaceLanguage.classic,
     this.headerStyle = QalibHeaderStyle.standard,
     this.navStyle = QalibNavStyle.docked,
     this.floatingAction = QalibFloatingActionConfig.none,
@@ -598,12 +615,14 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
   final Color textSecondary;
   final QalibColorMode colorMode;
   final QalibCardStyle cardStyle;
+  final QalibSurfaceLanguage surfaceLanguage;
   final QalibHeaderStyle headerStyle;
   final QalibNavStyle navStyle;
   final QalibFloatingActionConfig floatingAction;
   final String? fontFamily;
 
-  /// Builds a BoxDecoration respecting the active tenant's `cardStyle` & `radius`.
+  /// Builds a BoxDecoration respecting the active tenant's `surfaceLanguage`,
+  /// `cardStyle`, and `radius`.
   BoxDecoration cardDecoration(
     BuildContext context, {
     Color? color,
@@ -611,6 +630,39 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
   }) {
     final surface = color ?? Theme.of(context).colorScheme.surface;
     final br = borderRadius ?? BorderRadius.circular(radius);
+    final isDark = colorMode == QalibColorMode.dark;
+
+    if (surfaceLanguage == QalibSurfaceLanguage.editorial) {
+      return BoxDecoration(
+        color: Colors.transparent,
+        border: Border(bottom: BorderSide(color: border, width: 1)),
+      );
+    }
+
+    if (surfaceLanguage == QalibSurfaceLanguage.glass) {
+      return BoxDecoration(
+        color: surface.withValues(alpha: isDark ? 0.65 : 0.76),
+        borderRadius: br,
+        border: Border.all(
+          color: (isDark ? Colors.white : const Color(0xFF09090B))
+              .withValues(alpha: isDark ? 0.14 : 0.08),
+          width: 1,
+        ),
+      );
+    }
+
+    if (surfaceLanguage == QalibSurfaceLanguage.bold) {
+      return BoxDecoration(
+        color: surface,
+        borderRadius: br,
+        border: Border.all(
+          color: (isDark ? Colors.white : const Color(0xFF09090B))
+              .withValues(alpha: 0.2),
+          width: 1.5,
+        ),
+      );
+    }
+
     return switch (cardStyle) {
       QalibCardStyle.flat => BoxDecoration(
           color: surface,
@@ -626,7 +678,7 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
           boxShadow: <BoxShadow>[
             BoxShadow(
               color: Colors.black.withValues(
-                alpha: colorMode == QalibColorMode.dark ? 0.32 : 0.07,
+                alpha: isDark ? 0.32 : 0.07,
               ),
               blurRadius: 12,
               offset: const Offset(0, 3),
@@ -663,6 +715,7 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
     Color? textSecondary,
     QalibColorMode? colorMode,
     QalibCardStyle? cardStyle,
+    QalibSurfaceLanguage? surfaceLanguage,
     QalibHeaderStyle? headerStyle,
     QalibNavStyle? navStyle,
     QalibFloatingActionConfig? floatingAction,
@@ -677,6 +730,7 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
       textSecondary: textSecondary ?? this.textSecondary,
       colorMode: colorMode ?? this.colorMode,
       cardStyle: cardStyle ?? this.cardStyle,
+      surfaceLanguage: surfaceLanguage ?? this.surfaceLanguage,
       headerStyle: headerStyle ?? this.headerStyle,
       navStyle: navStyle ?? this.navStyle,
       floatingAction: floatingAction ?? this.floatingAction,
@@ -697,6 +751,7 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
           Color.lerp(textSecondary, other.textSecondary, t) ?? textSecondary,
       colorMode: t < 0.5 ? colorMode : other.colorMode,
       cardStyle: t < 0.5 ? cardStyle : other.cardStyle,
+      surfaceLanguage: t < 0.5 ? surfaceLanguage : other.surfaceLanguage,
       headerStyle: t < 0.5 ? headerStyle : other.headerStyle,
       navStyle: t < 0.5 ? navStyle : other.navStyle,
       floatingAction: t < 0.5 ? floatingAction : other.floatingAction,

@@ -28,6 +28,574 @@ export function BlockFieldsEditor({
   }
 
   switch (block.type) {
+    case 'floating_hero':
+      return (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="عنوان علوي صغير (eyebrow)">
+            <input
+              type="text"
+              className={inputCls}
+              value={String(props.eyebrow ?? '')}
+              onChange={(e) => setProp('eyebrow', e.target.value)}
+            />
+          </Field>
+          <Field label="العنوان البارز (title)">
+            <input
+              type="text"
+              className={inputCls}
+              value={String(props.title ?? '')}
+              onChange={(e) => setProp('title', e.target.value)}
+            />
+          </Field>
+          <Field label="الوصف (subtitle)" className="sm:col-span-2">
+            <textarea
+              rows={2}
+              className={inputCls}
+              value={String(props.subtitle ?? '')}
+              onChange={(e) => setProp('subtitle', e.target.value)}
+            />
+          </Field>
+          <div className="sm:col-span-2">
+            <ImageUploader
+              tenantId={tenantId}
+              label="صورة الغلاف العريضة (رفع أو رابط HTTPS)"
+              value={String(props.image_url ?? '')}
+              onChange={(url) => setProp('image_url', url)}
+            />
+          </div>
+          <Field label="لون الخلفية البديل">
+            <input
+              type="text"
+              dir="ltr"
+              className={`${inputCls} font-mono`}
+              value={String(props.background_color ?? '#0F172A')}
+              onChange={(e) => setProp('background_color', e.target.value)}
+            />
+          </Field>
+          <Field label="نص الزر العائم">
+            <input
+              type="text"
+              className={inputCls}
+              value={String(props.cta_label ?? '')}
+              onChange={(e) => setProp('cta_label', e.target.value)}
+            />
+          </Field>
+          <Field label="الإجراء (navigate:/... | whatsapp:... | tel:... | https://...)" className="sm:col-span-2">
+            <input
+              type="text"
+              dir="ltr"
+              className={`${inputCls} font-mono`}
+              value={actionToString(props.cta_action ?? props.action)}
+              onChange={(e) => setProp('cta_action', e.target.value)}
+            />
+          </Field>
+        </div>
+      )
+
+    case 'bento_grid': {
+      const cells = Array.isArray(props.cells)
+        ? (props.cells as Record<string, unknown>[])
+        : []
+      const updateCell = (idx: number, patch: Record<string, unknown>) => {
+        setProp(
+          'cells',
+          cells.map((c, i) => (i === idx ? { ...c, ...patch } : c)),
+        )
+      }
+      return (
+        <div className="space-y-3">
+          <Field label="عنوان القسم">
+            <input
+              type="text"
+              className={inputCls}
+              value={String(props.title ?? '')}
+              onChange={(e) => setProp('title', e.target.value)}
+            />
+          </Field>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-zinc-600">
+              خلايا البينتو ({cells.length})
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setProp('cells', [
+                  ...cells,
+                  {
+                    id: generateBlockId('cell'),
+                    span: 'half',
+                    title: 'خلية جديدة',
+                    subtitle: '',
+                    meta: '',
+                    icon: 'star_rounded',
+                    image_url: '',
+                    action: '',
+                  },
+                ])
+              }
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+            >
+              <Plus className="h-3 w-3" />
+              <span>إضافة خلية</span>
+            </button>
+          </div>
+          {cells.map((cell, idx) => (
+            <div
+              key={idx}
+              className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3 space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-zinc-700">
+                  خلية #{idx + 1}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProp(
+                      'cells',
+                      cells.filter((_, i) => i !== idx),
+                    )
+                  }
+                  className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select
+                  className={inputCls}
+                  value={String(cell.span ?? 'half')}
+                  onChange={(e) => updateCell(idx, { span: e.target.value })}
+                >
+                  <option value="full">عرض كامل (full)</option>
+                  <option value="half">نصف العرض (half)</option>
+                  <option value="tall">طويلة مميزة (tall)</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="العنوان"
+                  className={inputCls}
+                  value={String(cell.title ?? '')}
+                  onChange={(e) => updateCell(idx, { title: e.target.value })}
+                />
+                <input
+                  type="text"
+                  placeholder="رقم / سعر / وسم (meta)"
+                  className={inputCls}
+                  value={String(cell.meta ?? '')}
+                  onChange={(e) => updateCell(idx, { meta: e.target.value })}
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  placeholder="وصف قصير"
+                  className={inputCls}
+                  value={String(cell.subtitle ?? '')}
+                  onChange={(e) => updateCell(idx, { subtitle: e.target.value })}
+                />
+                <select
+                  className={inputCls}
+                  value={String(cell.icon ?? 'star_rounded')}
+                  onChange={(e) => updateCell(idx, { icon: e.target.value })}
+                >
+                  {ICON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  dir="ltr"
+                  placeholder="navigate:/route"
+                  className={`${inputCls} font-mono`}
+                  value={actionToString(cell.action)}
+                  onChange={(e) => updateCell(idx, { action: e.target.value })}
+                />
+              </div>
+              <ImageUploader
+                tenantId={tenantId}
+                compact
+                value={String(cell.image_url ?? '')}
+                onChange={(url) => updateCell(idx, { image_url: url })}
+              />
+            </div>
+          ))}
+        </div>
+      )
+    }
+
+    case 'story_strip': {
+      const items = Array.isArray(props.items)
+        ? (props.items as Record<string, unknown>[])
+        : []
+      const updateItem = (idx: number, patch: Record<string, unknown>) => {
+        setProp(
+          'items',
+          items.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
+        )
+      }
+      return (
+        <div className="space-y-3">
+          <Field label="شكل العناصر">
+            <select
+              className={inputCls}
+              value={String(props.style ?? 'circle')}
+              onChange={(e) => setProp('style', e.target.value)}
+            >
+              <option value="circle">دوائر ستوريز (circle)</option>
+              <option value="card">بطاقات قصيرة (card)</option>
+            </select>
+          </Field>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-zinc-600">
+              العناصر ({items.length})
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setProp('items', [
+                  ...items,
+                  {
+                    id: generateBlockId('story'),
+                    label: 'تصنيف جديد',
+                    badge: '',
+                    icon: 'star_rounded',
+                    image_url: '',
+                    action: '',
+                  },
+                ])
+              }
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+            >
+              <Plus className="h-3 w-3" />
+              <span>إضافة عنصر</span>
+            </button>
+          </div>
+          {items.map((item, idx) => (
+            <div
+              key={idx}
+              className="rounded-md border border-zinc-200 bg-zinc-50/60 p-2.5 space-y-2"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  placeholder="الاسم"
+                  className={`${inputCls} sm:col-span-3`}
+                  value={String(item.label ?? '')}
+                  onChange={(e) => updateItem(idx, { label: e.target.value })}
+                />
+                <input
+                  type="text"
+                  placeholder="وسم (20%)"
+                  className={`${inputCls} sm:col-span-2`}
+                  value={String(item.badge ?? '')}
+                  onChange={(e) => updateItem(idx, { badge: e.target.value })}
+                />
+                <select
+                  className={`${inputCls} sm:col-span-3`}
+                  value={String(item.icon ?? 'star_rounded')}
+                  onChange={(e) => updateItem(idx, { icon: e.target.value })}
+                >
+                  {ICON_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  dir="ltr"
+                  placeholder="navigate:/offers"
+                  className={`${inputCls} font-mono sm:col-span-3`}
+                  value={actionToString(item.action)}
+                  onChange={(e) => updateItem(idx, { action: e.target.value })}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProp(
+                      'items',
+                      items.filter((_, i) => i !== idx),
+                    )
+                  }
+                  className="sm:col-span-1 flex items-center justify-center rounded text-zinc-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <ImageUploader
+                tenantId={tenantId}
+                compact
+                value={String(item.image_url ?? '')}
+                onChange={(url) => updateItem(idx, { image_url: url })}
+              />
+            </div>
+          ))}
+        </div>
+      )
+    }
+
+    case 'editorial_list': {
+      const items = Array.isArray(props.items)
+        ? (props.items as Record<string, unknown>[])
+        : []
+      const updateItem = (idx: number, patch: Record<string, unknown>) => {
+        setProp(
+          'items',
+          items.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
+        )
+      }
+      return (
+        <div className="space-y-3">
+          <Field label="عنوان القسم">
+            <input
+              type="text"
+              className={inputCls}
+              value={String(props.title ?? '')}
+              onChange={(e) => setProp('title', e.target.value)}
+            />
+          </Field>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-zinc-600">
+              العناصر ({items.length})
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setProp('items', [
+                  ...items,
+                  {
+                    id: generateBlockId('ed'),
+                    title: 'عنصر جديد',
+                    subtitle: '',
+                    price: '',
+                    tag: '',
+                    action: '',
+                  },
+                ])
+              }
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+            >
+              <Plus className="h-3 w-3" />
+              <span>إضافة عنصر</span>
+            </button>
+          </div>
+          {items.map((item, idx) => (
+            <div
+              key={idx}
+              className="grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-md border border-zinc-200 bg-zinc-50/60 p-2.5"
+            >
+              <input
+                type="text"
+                placeholder="العنوان"
+                className={`${inputCls} sm:col-span-3`}
+                value={String(item.title ?? '')}
+                onChange={(e) => updateItem(idx, { title: e.target.value })}
+              />
+              <input
+                type="text"
+                placeholder="الوصف"
+                className={`${inputCls} sm:col-span-4`}
+                value={String(item.subtitle ?? '')}
+                onChange={(e) => updateItem(idx, { subtitle: e.target.value })}
+              />
+              <input
+                type="text"
+                placeholder="السعر"
+                className={`${inputCls} sm:col-span-2`}
+                value={String(item.price ?? '')}
+                onChange={(e) => updateItem(idx, { price: e.target.value })}
+              />
+              <input
+                type="text"
+                dir="ltr"
+                placeholder="إجراء"
+                className={`${inputCls} font-mono sm:col-span-2`}
+                value={actionToString(item.action)}
+                onChange={(e) => updateItem(idx, { action: e.target.value })}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setProp(
+                    'items',
+                    items.filter((_, i) => i !== idx),
+                  )
+                }
+                className="sm:col-span-1 flex items-center justify-center rounded text-zinc-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )
+    }
+
+    case 'category_tabs': {
+      const tabs = Array.isArray(props.tabs)
+        ? (props.tabs as Record<string, unknown>[])
+        : []
+      const updateTab = (idx: number, patch: Record<string, unknown>) => {
+        setProp(
+          'tabs',
+          tabs.map((t, i) => (i === idx ? { ...t, ...patch } : t)),
+        )
+      }
+      return (
+        <div className="space-y-3">
+          <Field label="عنوان القسم (اختياري)">
+            <input
+              type="text"
+              className={inputCls}
+              value={String(props.title ?? '')}
+              onChange={(e) => setProp('title', e.target.value)}
+            />
+          </Field>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-medium text-zinc-600">
+              التبويبات ({tabs.length})
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setProp('tabs', [
+                  ...tabs,
+                  {
+                    id: generateBlockId('ctab'),
+                    label: `تصنيف ${tabs.length + 1}`,
+                    items: [
+                      {
+                        id: generateBlockId('citem'),
+                        title: 'عنصر جديد',
+                        subtitle: '',
+                        price: '',
+                        action: '',
+                      },
+                    ],
+                  },
+                ])
+              }
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700 hover:text-teal-800 cursor-pointer"
+            >
+              <Plus className="h-3 w-3" />
+              <span>إضافة تبويب</span>
+            </button>
+          </div>
+          {tabs.map((tab, tIdx) => {
+            const tabItems = Array.isArray(tab.items)
+              ? (tab.items as Record<string, unknown>[])
+              : []
+            return (
+              <div
+                key={tIdx}
+                className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3 space-y-2"
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="اسم التبويب"
+                    className={`${inputCls} flex-1 font-medium`}
+                    value={String(tab.label ?? '')}
+                    onChange={(e) => updateTab(tIdx, { label: e.target.value })}
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateTab(tIdx, {
+                        items: [
+                          ...tabItems,
+                          {
+                            id: generateBlockId('citem'),
+                            title: 'عنصر جديد',
+                            subtitle: '',
+                            price: '',
+                            action: '',
+                          },
+                        ],
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] text-teal-700 hover:text-teal-800 px-2 py-1 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    <span>عنصر</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProp(
+                        'tabs',
+                        tabs.filter((_, i) => i !== tIdx),
+                      )
+                    }
+                    className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {tabItems.map((it, iIdx) => (
+                  <div key={iIdx} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="العنوان"
+                      className={`${inputCls} sm:col-span-4`}
+                      value={String(it.title ?? '')}
+                      onChange={(e) =>
+                        updateTab(tIdx, {
+                          items: tabItems.map((x, j) =>
+                            j === iIdx ? { ...x, title: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                    <input
+                      type="text"
+                      placeholder="الوصف"
+                      className={`${inputCls} sm:col-span-4`}
+                      value={String(it.subtitle ?? '')}
+                      onChange={(e) =>
+                        updateTab(tIdx, {
+                          items: tabItems.map((x, j) =>
+                            j === iIdx ? { ...x, subtitle: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                    <input
+                      type="text"
+                      placeholder="السعر"
+                      className={`${inputCls} sm:col-span-3`}
+                      value={String(it.price ?? '')}
+                      onChange={(e) =>
+                        updateTab(tIdx, {
+                          items: tabItems.map((x, j) =>
+                            j === iIdx ? { ...x, price: e.target.value } : x,
+                          ),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateTab(tIdx, {
+                          items: tabItems.filter((_, j) => j !== iIdx),
+                        })
+                      }
+                      className="sm:col-span-1 flex items-center justify-center rounded text-zinc-400 hover:text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      )
+    }
+
     case 'hero_banner':
       return (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

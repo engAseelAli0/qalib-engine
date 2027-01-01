@@ -32,6 +32,7 @@ import type {
   ScreenRecord,
   SduiBlock,
   SduiScreenPayload,
+  SurfaceLanguage,
   Tenant,
   TenantConfig,
   ThemeJson,
@@ -67,6 +68,18 @@ function parseCardStyle(val: unknown, fallback: CardStyle): CardStyle {
     : fallback
 }
 
+function parseSurfaceLanguage(
+  val: unknown,
+  fallback: SurfaceLanguage,
+): SurfaceLanguage {
+  return val === 'classic' ||
+    val === 'editorial' ||
+    val === 'glass' ||
+    val === 'bold'
+    ? val
+    : fallback
+}
+
 function parseHeaderStyle(val: unknown, fallback: HeaderStyle): HeaderStyle {
   return val === 'standard' || val === 'transparent' || val === 'centered'
     ? val
@@ -74,7 +87,10 @@ function parseHeaderStyle(val: unknown, fallback: HeaderStyle): HeaderStyle {
 }
 
 function parseNavStyle(val: unknown, fallback: NavStyle): NavStyle {
-  return val === 'docked' || val === 'floating' || val === 'drawer'
+  return val === 'docked' ||
+    val === 'floating' ||
+    val === 'drawer' ||
+    val === 'top_tabs'
     ? val
     : fallback
 }
@@ -208,6 +224,33 @@ function validateAndSanitizeComponents(raw: unknown): {
         return {
           ok: false,
           error: `مكون card_list رقم ${i + 1} يجب أن يحتوي على مصفوفة items غير فارغة.`,
+        }
+      }
+    }
+
+    if (type === 'bento_grid') {
+      if (!Array.isArray(props.cells) || props.cells.length === 0) {
+        return {
+          ok: false,
+          error: `مكون bento_grid رقم ${i + 1} يجب أن يحتوي على مصفوفة cells غير فارغة.`,
+        }
+      }
+    }
+
+    if (type === 'story_strip' || type === 'editorial_list') {
+      if (!Array.isArray(props.items) || props.items.length === 0) {
+        return {
+          ok: false,
+          error: `مكون ${type} رقم ${i + 1} يجب أن يحتوي على مصفوفة items غير فارغة.`,
+        }
+      }
+    }
+
+    if (type === 'category_tabs') {
+      if (!Array.isArray(props.tabs) || props.tabs.length === 0) {
+        return {
+          ok: false,
+          error: `مكون category_tabs رقم ${i + 1} يجب أن يحتوي على مصفوفة tabs غير فارغة.`,
         }
       }
     }
@@ -494,6 +537,7 @@ export async function executeAgentToolCall(
             ? Math.max(0, Math.min(24, args.border_radius))
             : radiusPresetToPx(radiusPreset)
         const cardStyle = parseCardStyle(args.card_style, 'outlined')
+        const surfaceLanguage = parseSurfaceLanguage(args.surface_language, 'classic')
         const headerStyle = parseHeaderStyle(args.header_style, 'standard')
         const navStyle = parseNavStyle(args.nav_style, 'docked')
         const floatingAction = parseFloatingAction(args.floating_action)
@@ -506,6 +550,7 @@ export async function executeAgentToolCall(
           border_radius: radiusPreset,
           radius: radiusPx,
           card_style: cardStyle,
+          surface_language: surfaceLanguage,
           header_style: headerStyle,
           nav_style: navStyle,
           floating_action: floatingAction,
@@ -631,6 +676,10 @@ export async function executeAgentToolCall(
           args.card_style,
           baseTheme.card_style ?? 'outlined',
         )
+        const surfaceLanguage = parseSurfaceLanguage(
+          args.surface_language,
+          baseTheme.surface_language ?? 'classic',
+        )
         const headerStyle = parseHeaderStyle(
           args.header_style,
           baseTheme.header_style ?? 'standard',
@@ -655,6 +704,7 @@ export async function executeAgentToolCall(
           border_radius: radiusPreset,
           radius: radiusPx,
           card_style: cardStyle,
+          surface_language: surfaceLanguage,
           header_style: headerStyle,
           nav_style: navStyle,
           floating_action: floatingAction,

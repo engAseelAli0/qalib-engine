@@ -27,6 +27,7 @@ import {
   Menu,
   X,
   Compass,
+  Star,
 } from 'lucide-react'
 import { normalizeTheme } from '../../lib/sduiTemplates'
 import type {
@@ -71,6 +72,7 @@ function PreviewIcon({
   if (key.includes('shopping')) return <ShoppingBag {...props} />
   if (key.includes('restaurant')) return <UtensilsCrossed {...props} />
   if (key.includes('location')) return <MapPin {...props} />
+  if (key.includes('star')) return <Star {...props} />
   if (key.includes('call') || key.includes('phone')) return <Phone {...props} />
   if (key.includes('arrow')) return <ArrowLeft {...props} />
   return <Info {...props} />
@@ -79,6 +81,33 @@ function PreviewIcon({
 function getCardStyleProps(theme: NormalizedTheme, r: string): React.CSSProperties {
   const isDark = theme.colorMode === 'dark'
   const hairline = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(15, 23, 42, 0.09)'
+
+  if (theme.surfaceLanguage === 'editorial') {
+    return {
+      backgroundColor: 'transparent',
+      borderRadius: '0px',
+      borderBottom: `1px solid ${hairline}`,
+    }
+  }
+  if (theme.surfaceLanguage === 'glass') {
+    return {
+      backgroundColor: isDark
+        ? 'rgba(24, 24, 27, 0.62)'
+        : 'rgba(255, 255, 255, 0.68)',
+      backdropFilter: 'blur(12px)',
+      WebkitBackdropFilter: 'blur(12px)',
+      borderRadius: r,
+      border: `1px solid ${isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.08)'}`,
+    }
+  }
+  if (theme.surfaceLanguage === 'bold') {
+    return {
+      backgroundColor: theme.surface,
+      borderRadius: r,
+      border: `1.5px solid ${isDark ? 'rgba(255,255,255,0.22)' : 'rgba(9,9,11,0.18)'}`,
+    }
+  }
+
   if (theme.cardStyle === 'flat') {
     return {
       backgroundColor: theme.surface,
@@ -92,8 +121,8 @@ function getCardStyleProps(theme: NormalizedTheme, r: string): React.CSSProperti
       borderRadius: r,
       border: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.04)'}`,
       boxShadow: isDark
-        ? '0 4px 12px rgba(0, 0, 0, 0.35)'
-        : '0 2px 10px rgba(15, 23, 42, 0.07)',
+        ? '0 4px 14px rgba(0, 0, 0, 0.38)'
+        : '0 3px 12px rgba(15, 23, 42, 0.08)',
     }
   }
   return {
@@ -121,13 +150,14 @@ export function MobilePreviewFrame({
     : 'rgba(15, 23, 42, 0.08)'
   const showFloatingNav = theme.navStyle === 'floating' && tabs.length >= 2
   const showDockedNav = theme.navStyle === 'docked' && tabs.length >= 2
+  const showTopTabs = theme.navStyle === 'top_tabs' && tabs.length >= 2
   const isDrawerNav = theme.navStyle === 'drawer'
   const fab = theme.floatingAction
 
   const fontStack = `'${theme.fontFamily}', 'IBM Plex Sans Arabic', sans-serif`
 
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex flex-col items-center pb-20 md:pb-4">
       <div className="flex items-center justify-between w-full max-w-[336px] mb-2 px-1">
         <span className="text-[11px] font-medium text-zinc-500">
           معاينة الهاتف الحية
@@ -142,7 +172,7 @@ export function MobilePreviewFrame({
         className="w-full max-w-[336px] rounded-[26px] border border-zinc-300 bg-zinc-900 p-2 shadow-sm"
       >
         <div
-          className="relative flex flex-col h-[590px] rounded-[20px] overflow-hidden border border-zinc-800/40"
+          className="relative flex flex-col h-[600px] rounded-[20px] overflow-hidden border border-zinc-800/40"
           style={{
             backgroundColor: theme.background,
             color: theme.textPrimary,
@@ -152,7 +182,7 @@ export function MobilePreviewFrame({
           {/* AppBar */}
           <div
             className={`flex items-center px-3.5 py-2.5 shrink-0 ${
-              theme.headerStyle === 'transparent' ? '' : 'border-b'
+              theme.headerStyle === 'transparent' || showTopTabs ? '' : 'border-b'
             } ${theme.headerStyle === 'centered' ? 'justify-center relative' : 'justify-between'}`}
             style={{
               backgroundColor:
@@ -201,7 +231,13 @@ export function MobilePreviewFrame({
                   theme.headerStyle === 'centered' ? 'text-center' : ''
                 }`}
               >
-                <p className="truncate text-xs font-semibold leading-tight">
+                <p
+                  className={`truncate leading-tight ${
+                    theme.surfaceLanguage === 'bold'
+                      ? 'text-[13px] font-extrabold tracking-tight'
+                      : 'text-xs font-semibold'
+                  }`}
+                >
                   {appTitle}
                 </p>
                 {screenTitle && (
@@ -223,12 +259,46 @@ export function MobilePreviewFrame({
             )}
           </div>
 
+          {/* Top Tabs Navigation (nav_style === 'top_tabs') */}
+          {showTopTabs && (
+            <div
+              className="flex items-center gap-1 overflow-x-auto scrollbar-hide px-3 border-b shrink-0"
+              style={{
+                backgroundColor:
+                  theme.headerStyle === 'transparent' ? 'transparent' : theme.surface,
+                borderColor: borderHairline,
+              }}
+            >
+              {tabs.slice(0, 6).map((tab, i) => {
+                const active = tab.route_key === routeKey
+                return (
+                  <button
+                    key={`${tab.route_key}_${i}`}
+                    type="button"
+                    onClick={() => onSelectRoute?.(tab.route_key)}
+                    className="shrink-0 px-2.5 py-2 text-[11px] font-semibold border-b-2 transition-colors cursor-pointer"
+                    style={{
+                      color: active ? theme.primary : theme.textSecondary,
+                      borderBottomColor: active ? theme.primary : 'transparent',
+                    }}
+                  >
+                    {tab.label || tab.route_key}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
           {/* Body */}
           <div
-            className="flex-1 overflow-y-auto space-y-2.5"
+            className="flex-1 overflow-y-auto scrollbar-hide space-y-3"
             style={{
               padding: `${Math.min(24, Math.max(8, padding))}px`,
-              paddingBottom: showFloatingNav ? '72px' : fab.type !== 'none' ? '64px' : undefined,
+              paddingBottom: showFloatingNav
+                ? '82px'
+                : fab.type !== 'none'
+                  ? '68px'
+                  : '20px',
             }}
           >
             {payload.blocks.length === 0 ? (
@@ -249,6 +319,7 @@ export function MobilePreviewFrame({
                   key={`${block.id}_${idx}`}
                   block={block}
                   theme={theme}
+                  screenPadding={Math.min(24, Math.max(8, padding))}
                 />
               ))
             )}
@@ -257,12 +328,12 @@ export function MobilePreviewFrame({
           {/* Floating Action Button */}
           {fab.type !== 'none' && (
             <div
-              className="absolute end-3 z-10 flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold text-white shadow-md"
+              className="absolute end-3.5 z-10 flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold text-white shadow-md"
               style={{
-                bottom: showFloatingNav ? '68px' : showDockedNav ? '60px' : '14px',
+                bottom: showFloatingNav ? '78px' : showDockedNav ? '62px' : '16px',
                 backgroundColor:
                   fab.type === 'whatsapp' ? '#15803D' : theme.primary,
-                borderRadius: `${Math.min(22, Math.max(8, theme.radius))}px`,
+                borderRadius: '999px',
               }}
             >
               {fab.type === 'whatsapp' && <MessageCircle className="h-3.5 w-3.5" />}
@@ -302,16 +373,23 @@ export function MobilePreviewFrame({
             </div>
           )}
 
-          {/* Floating Bottom Navigation */}
+          {/* True Detached Floating Pill Capsule Navigation */}
           {showFloatingNav && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10">
+            <div className="pointer-events-none absolute inset-x-4 bottom-3.5 z-10">
               <div
-                className="pointer-events-auto grid px-2 py-1.5 border shadow-md"
+                className="pointer-events-auto grid px-2 py-1.5 border"
                 style={{
                   gridTemplateColumns: `repeat(${Math.min(tabs.length, 5)}, minmax(0, 1fr))`,
-                  backgroundColor: theme.surface,
+                  backgroundColor: isDark
+                    ? 'rgba(24, 24, 27, 0.92)'
+                    : 'rgba(255, 255, 255, 0.95)',
+                  backdropFilter: 'blur(12px)',
+                  WebkitBackdropFilter: 'blur(12px)',
                   borderColor: borderHairline,
-                  borderRadius: `${Math.min(22, Math.max(10, theme.radius))}px`,
+                  borderRadius: '999px',
+                  boxShadow: isDark
+                    ? '0 10px 24px rgba(0, 0, 0, 0.55)'
+                    : '0 8px 22px rgba(15, 23, 42, 0.14)',
                 }}
               >
                 {tabs.slice(0, 5).map((tab, i) => {
@@ -321,14 +399,14 @@ export function MobilePreviewFrame({
                       key={`${tab.route_key}_${i}`}
                       type="button"
                       onClick={() => onSelectRoute?.(tab.route_key)}
-                      className="flex flex-col items-center justify-center py-1 gap-0.5 cursor-pointer rounded-md"
+                      className="flex flex-col items-center justify-center py-1.5 gap-0.5 cursor-pointer rounded-full transition-colors"
                       style={{
-                        color: active ? theme.primary : theme.textSecondary,
-                        backgroundColor: active ? `${theme.primary}14` : 'transparent',
+                        color: active ? '#FFFFFF' : theme.textSecondary,
+                        backgroundColor: active ? theme.primary : 'transparent',
                       }}
                     >
                       <PreviewIcon name={tab.icon} className="h-3.5 w-3.5" />
-                      <span className="text-[9px] font-medium truncate max-w-full">
+                      <span className="text-[9px] font-semibold truncate max-w-full px-1">
                         {tab.label || tab.route_key}
                       </span>
                     </button>
@@ -362,7 +440,7 @@ export function MobilePreviewFrame({
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <div className="p-2 space-y-1 overflow-y-auto">
+                <div className="p-2 space-y-1 overflow-y-auto scrollbar-hide">
                   {tabs.map((tab, i) => {
                     const active = tab.route_key === routeKey
                     return (
@@ -400,20 +478,428 @@ export function MobilePreviewFrame({
   )
 }
 
+function CategoryTabsPreview({
+  props,
+  theme,
+  dividerColor,
+}: {
+  props: Record<string, unknown>
+  theme: NormalizedTheme
+  dividerColor: string
+}) {
+  const tabs = Array.isArray(props.tabs)
+    ? (props.tabs as Record<string, unknown>[])
+    : []
+  const [activeIdx, setActiveIdx] = useState(0)
+  if (tabs.length === 0) return null
+  const safeIdx = Math.min(activeIdx, tabs.length - 1)
+  const currentTab = tabs[safeIdx]
+  const items = Array.isArray(currentTab?.items)
+    ? (currentTab.items as Record<string, unknown>[])
+    : []
+
+  return (
+    <div className="space-y-2.5">
+      {Boolean(props.title) && (
+        <p
+          className={
+            theme.surfaceLanguage === 'bold'
+              ? 'text-sm font-extrabold'
+              : 'text-xs font-bold'
+          }
+        >
+          {String(props.title)}
+        </p>
+      )}
+      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide">
+        {tabs.map((t, i) => {
+          const active = i === safeIdx
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setActiveIdx(i)}
+              className="shrink-0 px-3 py-1.5 text-[10px] font-semibold rounded-full transition-colors cursor-pointer"
+              style={{
+                backgroundColor: active ? theme.primary : 'transparent',
+                color: active ? '#FFFFFF' : theme.textSecondary,
+                border: `1px solid ${active ? theme.primary : dividerColor}`,
+              }}
+            >
+              {String(t.label || `تصنيف ${i + 1}`)}
+            </button>
+          )
+        })}
+      </div>
+      <div className="divide-y" style={{ borderColor: dividerColor }}>
+        {items.map((item, idx) => (
+          <div
+            key={idx}
+            className="flex items-center justify-between gap-2 py-2.5"
+            style={{ borderColor: dividerColor }}
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold truncate">
+                {String(item.title || '')}
+              </p>
+              {Boolean(item.subtitle) && (
+                <p
+                  className="text-[10px] truncate mt-0.5"
+                  style={{ color: theme.textSecondary }}
+                >
+                  {String(item.subtitle)}
+                </p>
+              )}
+            </div>
+            {Boolean(item.price) && (
+              <span
+                className="text-[11px] font-bold shrink-0"
+                style={{ color: theme.primary }}
+              >
+                {String(item.price)}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function PreviewBlock({
   block,
   theme,
+  screenPadding,
 }: {
   block: SduiBlock
   theme: NormalizedTheme
+  screenPadding: number
 }) {
   const props = block.props ?? {}
   const r = `${Math.min(22, Math.max(4, theme.radius))}px`
   const cardStyle = getCardStyleProps(theme, r)
   const isDark = theme.colorMode === 'dark'
   const dividerColor = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.08)'
+  const headingCls =
+    theme.surfaceLanguage === 'bold'
+      ? 'text-sm font-extrabold tracking-tight'
+      : 'text-xs font-bold'
 
   switch (block.type) {
+    case 'floating_hero': {
+      const img = String(props.image_url || '').trim()
+      const bg = String(props.background_color || '#0F172A')
+      return (
+        <div
+          className="relative overflow-hidden min-h-[190px] flex flex-col justify-end p-4"
+          style={{
+            marginInline: `-${screenPadding}px`,
+            marginTop: `-${screenPadding}px`,
+            backgroundColor: bg,
+          }}
+        >
+          {img && (
+            <img
+              src={img}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
+          <div
+            className="absolute inset-0"
+            style={{
+              background: `linear-gradient(to bottom, rgba(0,0,0,0.15) 0%, ${theme.background} 100%)`,
+            }}
+          />
+          <div className="relative pt-14">
+            {Boolean(props.eyebrow) && (
+              <p
+                className="text-[10px] font-semibold uppercase tracking-wide mb-1"
+                style={{ color: theme.primary }}
+              >
+                {String(props.eyebrow)}
+              </p>
+            )}
+            <h3
+              className={
+                theme.surfaceLanguage === 'bold'
+                  ? 'text-lg font-extrabold leading-tight'
+                  : 'text-base font-bold leading-snug'
+              }
+              style={{ color: theme.textPrimary }}
+            >
+              {String(props.title || 'عنوان الغلاف')}
+            </h3>
+            {Boolean(props.subtitle) && (
+              <p
+                className="text-[11px] mt-1 leading-relaxed"
+                style={{ color: theme.textSecondary }}
+              >
+                {String(props.subtitle)}
+              </p>
+            )}
+            {Boolean(props.cta_label) && (
+              <div className="mt-3">
+                <span
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 text-[11px] font-semibold text-white rounded-full shadow-sm"
+                  style={{ backgroundColor: theme.primary }}
+                >
+                  <span>{String(props.cta_label)}</span>
+                  <ArrowLeft className="h-3 w-3" />
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    case 'bento_grid': {
+      const cells = Array.isArray(props.cells)
+        ? (props.cells as Record<string, unknown>[])
+        : []
+      return (
+        <div>
+          {Boolean(props.title) && (
+            <p className={`${headingCls} mb-2`}>{String(props.title)}</p>
+          )}
+          <div className="grid grid-cols-2 gap-2 auto-rows-[minmax(88px,auto)]">
+            {cells.map((cell, idx) => {
+              const span = String(cell.span ?? 'half')
+              const img = String(cell.image_url || '').trim()
+              const spanCls =
+                span === 'full'
+                  ? 'col-span-2'
+                  : span === 'tall'
+                    ? 'row-span-2'
+                    : 'col-span-1'
+              return (
+                <div
+                  key={idx}
+                  className={`${spanCls} relative overflow-hidden p-3 flex flex-col justify-between`}
+                  style={{
+                    ...cardStyle,
+                    borderRadius: r,
+                    backgroundColor:
+                      theme.surfaceLanguage === 'editorial'
+                        ? theme.surface
+                        : cardStyle.backgroundColor,
+                    border:
+                      theme.surfaceLanguage === 'editorial'
+                        ? `1px solid ${dividerColor}`
+                        : cardStyle.border,
+                  }}
+                >
+                  {img && (
+                    <>
+                      <img
+                        src={img}
+                        alt=""
+                        className="absolute inset-0 h-full w-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-zinc-950/55" />
+                    </>
+                  )}
+                  <div className="relative flex items-center justify-between gap-1">
+                    <div
+                      className="h-6 w-6 rounded-md flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: img
+                          ? 'rgba(255,255,255,0.18)'
+                          : `${theme.primary}18`,
+                        color: img ? '#FFFFFF' : theme.primary,
+                      }}
+                    >
+                      <PreviewIcon name={String(cell.icon ?? 'star')} className="h-3.5 w-3.5" />
+                    </div>
+                    {Boolean(cell.meta) && (
+                      <span
+                        className="text-[9px] font-bold px-1.5 py-0.5 rounded-full"
+                        style={{
+                          backgroundColor: img
+                            ? 'rgba(255,255,255,0.2)'
+                            : `${theme.primary}16`,
+                          color: img ? '#FFFFFF' : theme.primary,
+                        }}
+                      >
+                        {String(cell.meta)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative mt-2">
+                    <p
+                      className="text-xs font-bold leading-snug"
+                      style={{ color: img ? '#FFFFFF' : theme.textPrimary }}
+                    >
+                      {String(cell.title || '')}
+                    </p>
+                    {Boolean(cell.subtitle) && (
+                      <p
+                        className="text-[10px] mt-0.5 line-clamp-2"
+                        style={{
+                          color: img ? 'rgba(255,255,255,0.85)' : theme.textSecondary,
+                        }}
+                      >
+                        {String(cell.subtitle)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )
+    }
+
+    case 'story_strip': {
+      const items = Array.isArray(props.items)
+        ? (props.items as Record<string, unknown>[])
+        : []
+      const style = String(props.style ?? 'circle')
+      return (
+        <div className="flex items-start gap-2.5 overflow-x-auto scrollbar-hide pb-0.5">
+          {items.map((item, idx) => {
+            const img = String(item.image_url || '').trim()
+            if (style === 'card') {
+              return (
+                <div
+                  key={idx}
+                  className="w-24 shrink-0 overflow-hidden p-2 text-center"
+                  style={{
+                    ...cardStyle,
+                    borderRadius: r,
+                    backgroundColor:
+                      theme.surfaceLanguage === 'editorial'
+                        ? theme.surface
+                        : cardStyle.backgroundColor,
+                  }}
+                >
+                  <div
+                    className="h-12 w-full rounded-md overflow-hidden mb-1.5 flex items-center justify-center"
+                    style={{ backgroundColor: `${theme.primary}16`, color: theme.primary }}
+                  >
+                    {img ? (
+                      <img src={img} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <PreviewIcon name={String(item.icon ?? 'star')} className="h-4 w-4" />
+                    )}
+                  </div>
+                  <p className="text-[10px] font-semibold truncate">
+                    {String(item.label || '')}
+                  </p>
+                </div>
+              )
+            }
+            return (
+              <div
+                key={idx}
+                className="flex flex-col items-center gap-1 w-14 shrink-0 text-center"
+              >
+                <div className="relative">
+                  <div
+                    className="h-12 w-12 rounded-full p-[2px]"
+                    style={{ border: `1.5px solid ${theme.primary}` }}
+                  >
+                    <div
+                      className="h-full w-full rounded-full overflow-hidden flex items-center justify-center"
+                      style={{
+                        backgroundColor: `${theme.primary}14`,
+                        color: theme.primary,
+                      }}
+                    >
+                      {img ? (
+                        <img src={img} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <PreviewIcon name={String(item.icon ?? 'star')} className="h-4 w-4" />
+                      )}
+                    </div>
+                  </div>
+                  {Boolean(item.badge) && (
+                    <span
+                      className="absolute -bottom-1 inset-x-1 text-[8px] font-bold text-white rounded-full px-1 py-0.5 truncate"
+                      style={{ backgroundColor: theme.primary }}
+                    >
+                      {String(item.badge)}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-medium truncate max-w-full mt-0.5">
+                  {String(item.label || '')}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )
+    }
+
+    case 'editorial_list': {
+      const items = Array.isArray(props.items)
+        ? (props.items as Record<string, unknown>[])
+        : []
+      return (
+        <div>
+          {Boolean(props.title) && (
+            <p className={`${headingCls} mb-1.5`}>{String(props.title)}</p>
+          )}
+          <div className="divide-y" style={{ borderColor: dividerColor }}>
+            {items.map((item, idx) => (
+              <div
+                key={idx}
+                className="py-3 flex items-baseline justify-between gap-3"
+                style={{ borderColor: dividerColor }}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs font-bold truncate">
+                      {String(item.title || '')}
+                    </p>
+                    {Boolean(item.tag) && (
+                      <span
+                        className="text-[9px] font-semibold px-1.5 py-0.5 rounded"
+                        style={{
+                          backgroundColor: `${theme.primary}16`,
+                          color: theme.primary,
+                        }}
+                      >
+                        {String(item.tag)}
+                      </span>
+                    )}
+                  </div>
+                  {Boolean(item.subtitle) && (
+                    <p
+                      className="text-[10px] mt-0.5 leading-relaxed"
+                      style={{ color: theme.textSecondary }}
+                    >
+                      {String(item.subtitle)}
+                    </p>
+                  )}
+                </div>
+                {Boolean(item.price) && (
+                  <span
+                    className="text-xs font-bold shrink-0 tabular-nums"
+                    style={{ color: theme.primary }}
+                  >
+                    {String(item.price)}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    case 'category_tabs':
+      return (
+        <CategoryTabsPreview
+          props={props}
+          theme={theme}
+          dividerColor={dividerColor}
+        />
+      )
+
     case 'spacer': {
       const h = Number(props.height ?? 16)
       return <div style={{ height: `${Math.max(4, Math.min(64, h))}px` }} />
@@ -440,11 +926,17 @@ function PreviewBlock({
       const alignCls =
         align === 'center' ? 'text-center' : align === 'end' ? 'text-end' : 'text-start'
       const titleCls =
-        size === 'lg' ? 'text-base' : size === 'sm' ? 'text-xs' : 'text-sm'
+        theme.surfaceLanguage === 'bold'
+          ? 'text-base font-extrabold'
+          : size === 'lg'
+            ? 'text-base font-bold'
+            : size === 'sm'
+              ? 'text-xs font-bold'
+              : 'text-sm font-bold'
       return (
         <div className={alignCls}>
           {Boolean(props.title) && (
-            <h4 className={`${titleCls} font-bold`}>{String(props.title)}</h4>
+            <h4 className={titleCls}>{String(props.title)}</h4>
           )}
           {Boolean(props.body) && (
             <p
@@ -559,7 +1051,6 @@ function PreviewBlock({
         )
       }
 
-      // Default: overlay
       return (
         <div
           className="p-4 overflow-hidden relative"
@@ -617,7 +1108,7 @@ function PreviewBlock({
       if (variant === 'card_carousel') {
         return (
           <div className="space-y-1.5">
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">
               {slides.map((slide, idx) => {
                 const bg = String(slide.background_color || theme.primary)
                 const img = String(slide.image_url || '').trim()
@@ -715,7 +1206,7 @@ function PreviewBlock({
         return (
           <div>
             {Boolean(props.title) && (
-              <p className="text-xs font-bold mb-2">{String(props.title)}</p>
+              <p className={`${headingCls} mb-2`}>{String(props.title)}</p>
             )}
             <div className="grid grid-cols-2 gap-2">
               {items.map((item, idx) => {
@@ -761,9 +1252,9 @@ function PreviewBlock({
         return (
           <div>
             {Boolean(props.title) && (
-              <p className="text-xs font-bold mb-2">{String(props.title)}</p>
+              <p className={`${headingCls} mb-2`}>{String(props.title)}</p>
             )}
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1">
               {items.map((item, idx) => {
                 const img = String(item.image_url || '').trim()
                 return (
@@ -806,11 +1297,10 @@ function PreviewBlock({
         )
       }
 
-      // Default: list_tile
       return (
         <div>
           {Boolean(props.title) && (
-            <p className="text-xs font-bold mb-2">{String(props.title)}</p>
+            <p className={`${headingCls} mb-2`}>{String(props.title)}</p>
           )}
           <div className="space-y-2">
             {items.map((item, idx) => {
@@ -872,7 +1362,7 @@ function PreviewBlock({
       return (
         <div className="space-y-2">
           {Boolean(props.title) && (
-            <p className="text-xs font-bold">{String(props.title)}</p>
+            <p className={headingCls}>{String(props.title)}</p>
           )}
           <div
             className="flex items-center gap-2 border px-2.5 py-1.5 text-[10px]"
@@ -887,16 +1377,15 @@ function PreviewBlock({
             <span>{String(props.placeholder || 'بحث...')}</span>
           </div>
           {categories.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-0.5">
               {categories.map((cat, i) => (
                 <span
                   key={i}
-                  className="shrink-0 text-[10px] font-medium px-2 py-0.5 border"
+                  className="shrink-0 text-[10px] font-medium px-2.5 py-1 border rounded-full"
                   style={{
                     backgroundColor: i === 0 ? theme.primary : theme.surface,
                     color: i === 0 ? '#FFFFFF' : theme.textSecondary,
                     borderColor: i === 0 ? theme.primary : dividerColor,
-                    borderRadius: r,
                   }}
                 >
                   {cat}
@@ -955,7 +1444,7 @@ function PreviewBlock({
       return (
         <div>
           {Boolean(props.title) && (
-            <p className="text-xs font-bold mb-2">{String(props.title)}</p>
+            <p className={`${headingCls} mb-2`}>{String(props.title)}</p>
           )}
           {variant === 'pills' ? (
             <div className="flex flex-wrap gap-1.5">
@@ -1049,7 +1538,7 @@ function PreviewBlock({
       return (
         <div>
           {Boolean(props.title) && (
-            <p className="text-xs font-bold mb-2">{String(props.title)}</p>
+            <p className={`${headingCls} mb-2`}>{String(props.title)}</p>
           )}
           <div
             className="grid gap-2"
@@ -1127,7 +1616,7 @@ function PreviewBlock({
       return (
         <div>
           {Boolean(props.title) && (
-            <p className="text-xs font-bold mb-2">{String(props.title)}</p>
+            <p className={`${headingCls} mb-2`}>{String(props.title)}</p>
           )}
           <div className="divide-y overflow-hidden" style={cardStyle}>
             {items.map((item, idx) => (

@@ -27,6 +27,7 @@ import type {
   NavigationTab,
   NavStyle,
   ScreenRecord,
+  SurfaceLanguage,
   Tenant,
   TenantConfig,
   ThemeJson,
@@ -62,6 +63,7 @@ interface ConfigDraftState {
   colorMode: ColorMode
   radiusPreset: BorderRadiusPreset
   cardStyle: CardStyle
+  surfaceLanguage: SurfaceLanguage
   headerStyle: HeaderStyle
   navStyle: NavStyle
   fabType: FloatingActionType
@@ -106,6 +108,7 @@ function buildDraftFromConfig(
     colorMode: theme.colorMode,
     radiusPreset: theme.radiusPreset,
     cardStyle: theme.cardStyle,
+    surfaceLanguage: theme.surfaceLanguage,
     headerStyle: theme.headerStyle,
     navStyle: theme.navStyle,
     fabType: theme.floatingAction.type,
@@ -162,6 +165,7 @@ export function ConfigEditorView({
       colorMode: t.colorMode,
       radiusPreset: t.radiusPreset,
       cardStyle: t.cardStyle,
+      surfaceLanguage: t.surfaceLanguage,
       headerStyle: t.headerStyle,
       navStyle: t.navStyle,
       primary: t.primary,
@@ -209,6 +213,7 @@ export function ConfigEditorView({
         border_radius: draft.radiusPreset,
         radius: radiusPx,
         card_style: draft.cardStyle,
+        surface_language: draft.surfaceLanguage,
         header_style: draft.headerStyle,
         nav_style: draft.navStyle,
         floating_action: {
@@ -238,7 +243,12 @@ export function ConfigEditorView({
 
       const navigationJson: NavigationJson = {
         ...(config?.navigation_json ?? {}),
-        type: draft.navStyle === 'drawer' ? 'drawer' : 'bottom_tabs',
+        type:
+          draft.navStyle === 'drawer'
+            ? 'drawer'
+            : draft.navStyle === 'top_tabs'
+              ? 'top_tabs'
+              : 'bottom_tabs',
         initial_route:
           draft.initialRoute.trim() || draft.tabs[0]?.route_key || 'home',
         tabs: draft.tabs.map((t) => ({
@@ -542,6 +552,27 @@ export function ConfigEditorView({
 
               <div>
                 <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  لغة التصميم (surface_language)
+                </label>
+                <select
+                  value={draft.surfaceLanguage}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      surfaceLanguage: e.target.value as SurfaceLanguage,
+                    })
+                  }
+                  className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900"
+                >
+                  <option value="classic">قياسي ببطاقات (classic)</option>
+                  <option value="editorial">تحريري بدون بطاقات (editorial)</option>
+                  <option value="glass">زجاجي شفاف وحديث (glass)</option>
+                  <option value="bold">جريء عالي التباين (bold)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
                   نمط البطاقات (card_style)
                 </label>
                 <select
@@ -589,8 +620,9 @@ export function ConfigEditorView({
                   className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900"
                 >
                   <option value="docked">شريط سفلي ثابت (docked)</option>
-                  <option value="floating">شريط سفلي عائم (floating)</option>
-                  <option value="drawer">قائمة جانبية بدون شريط سفلي (drawer)</option>
+                  <option value="floating">كبسولة سفلية عائمة (floating)</option>
+                  <option value="top_tabs">تبويبات علوية بدون شريط سفلي (top_tabs)</option>
+                  <option value="drawer">قائمة جانبية (drawer)</option>
                 </select>
               </div>
 

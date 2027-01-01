@@ -655,4 +655,126 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.showTenantSelector, isFalse);
   });
+
+  testWidgets('SduiRenderer renders 5 structural layout primitives and switches category_tabs',
+      (WidgetTester tester) async {
+    final editorialTheme = DynamicThemeConfig.fromJson(<String, dynamic>{
+      'surface_language': 'editorial',
+      'nav_style': 'top_tabs',
+      'font_family': 'Cairo',
+    });
+
+    final payload = SduiScreenPayload.fromJson(<String, dynamic>{
+      'blocks': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'fhero-1',
+          'type': 'floating_hero',
+          'props': <String, dynamic>{
+            'eyebrow': 'مختارات الموسم',
+            'title': 'غلاف بصري مستقل',
+            'cta_label': 'استكشف',
+          },
+        },
+        <String, dynamic>{
+          'id': 'stories-1',
+          'type': 'story_strip',
+          'props': <String, dynamic>{
+            'style': 'circle',
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{'label': 'عرض اليوم', 'badge': '20%'},
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'bento-1',
+          'type': 'bento_grid',
+          'props': <String, dynamic>{
+            'title': 'شبكة بينتو',
+            'cells': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'span': 'full',
+                'title': 'خلية كاملة',
+                'meta': 'جديد',
+              },
+              <String, dynamic>{'span': 'half', 'title': 'خلية نصف 1'},
+              <String, dynamic>{'span': 'half', 'title': 'خلية نصف 2'},
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'ed-1',
+          'type': 'editorial_list',
+          'props': <String, dynamic>{
+            'title': 'قائمة تحريرية',
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'title': 'طبق تحريري فاخر',
+                'price': '55 ر.س',
+                'tag': 'مميز',
+              },
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'ctabs-1',
+          'type': 'category_tabs',
+          'props': <String, dynamic>{
+            'title': 'الأقسام',
+            'tabs': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'label': 'القهوة',
+                'items': <Map<String, dynamic>>[
+                  <String, dynamic>{'title': 'إسبريسو مزدوج', 'price': '16 ر.س'},
+                ],
+              },
+              <String, dynamic>{
+                'label': 'الحلويات',
+                'items': <Map<String, dynamic>>[
+                  <String, dynamic>{'title': 'تشيز كيك', 'price': '24 ر.س'},
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: editorialTheme.toThemeData(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SduiRenderer(
+              payload: payload,
+              actionHandler: SduiActionHandler(
+                onNavigate: (_) {},
+                uriLauncher: (_) async => true,
+              ),
+              onFormSubmit: (_, _) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('غلاف بصري مستقل'), findsOneWidget);
+    expect(find.text('عرض اليوم'), findsOneWidget);
+    expect(find.text('خلية كاملة'), findsOneWidget);
+
+    final outerScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('إسبريسو مزدوج'),
+      300,
+      scrollable: outerScrollable,
+    );
+    expect(find.text('طبق تحريري فاخر'), findsOneWidget);
+    expect(find.text('إسبريسو مزدوج'), findsOneWidget);
+    expect(find.text('تشيز كيك'), findsNothing);
+
+    await tester.tap(find.text('الحلويات'));
+    await tester.pumpAndSettle();
+    expect(find.text('تشيز كيك'), findsOneWidget);
+    expect(find.text('إسبريسو مزدوج'), findsNothing);
+  });
 }

@@ -42,7 +42,9 @@ class TenantShellScreen extends StatelessWidget {
     final isCenteredHeader = tokens.headerStyle == QalibHeaderStyle.centered;
     final isDrawerNav = tokens.navStyle == QalibNavStyle.drawer;
     final isFloatingNav = tokens.navStyle == QalibNavStyle.floating;
-    final showBottomNav = !isDrawerNav && tabs.length >= 2;
+    final isTopTabsNav = tokens.navStyle == QalibNavStyle.topTabs;
+    final showTopTabs = isTopTabsNav && tabs.length >= 2;
+    final showBottomNav = !isDrawerNav && !isTopTabsNav && tabs.length >= 2;
 
     final drawerItems = tabs.isNotEmpty
         ? tabs
@@ -161,6 +163,14 @@ class TenantShellScreen extends StatelessWidget {
       ),
       body: Column(
         children: <Widget>[
+          if (showTopTabs)
+            _TopTabsBar(
+              tabs: tabs,
+              selectedIndex: selectedTabIndex >= 0 ? selectedTabIndex : 0,
+              onSelected: (index) {
+                controller.navigateToRoute(tabs[index].routeKey);
+              },
+            ),
           // Sleek slim top banner when viewing cached/offline data
           AnimatedSize(
             duration: const Duration(milliseconds: 200),
@@ -364,6 +374,70 @@ class _TenantFloatingActionButton extends StatelessWidget {
   }
 }
 
+class _TopTabsBar extends StatelessWidget {
+  const _TopTabsBar({
+    required this.tabs,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<TenantNavTab> tabs;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = QalibThemeTokens.of(context);
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: tokens.headerStyle == QalibHeaderStyle.transparent
+            ? Colors.transparent
+            : theme.colorScheme.surface,
+        border: Border(bottom: BorderSide(color: tokens.border, width: 1)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: List<Widget>.generate(tabs.length, (index) {
+            final tab = tabs[index];
+            final active = index == selectedIndex;
+            return InkWell(
+              onTap: () => onSelected(index),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: active
+                          ? theme.colorScheme.primary
+                          : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                ),
+                child: Text(
+                  tab.label.isNotEmpty ? tab.label : tab.routeKey,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: active
+                        ? theme.colorScheme.primary
+                        : tokens.textSecondary,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+}
+
 class _FloatingBottomBar extends StatelessWidget {
   const _FloatingBottomBar({
     required this.tabs,
@@ -384,19 +458,19 @@ class _FloatingBottomBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
         child: Container(
-          height: 60,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          height: 62,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(tokens.radius.clamp(10.0, 24.0)),
+            color: theme.colorScheme.surface.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(999),
             border: Border.all(color: tokens.border, width: 1),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
+                color: Colors.black.withValues(alpha: isDark ? 0.48 : 0.14),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
               ),
             ],
           ),
@@ -409,18 +483,13 @@ class _FloatingBottomBar extends StatelessWidget {
 
               return Expanded(
                 child: InkWell(
-                  borderRadius:
-                      BorderRadius.circular((tokens.radius - 4).clamp(6.0, 20.0)),
+                  borderRadius: BorderRadius.circular(999),
                   onTap: () => onSelected(index),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     decoration: BoxDecoration(
-                      color: isSelected
-                          ? activeColor.withValues(alpha: 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(
-                        (tokens.radius - 4).clamp(6.0, 20.0),
-                      ),
+                      color: isSelected ? activeColor : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -428,7 +497,7 @@ class _FloatingBottomBar extends StatelessWidget {
                         Icon(
                           mapSduiIcon(tab.icon),
                           size: 19,
-                          color: isSelected ? activeColor : inactiveColor,
+                          color: isSelected ? Colors.white : inactiveColor,
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -437,9 +506,9 @@ class _FloatingBottomBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
                             fontSize: 10,
-                            color: isSelected ? activeColor : inactiveColor,
+                            color: isSelected ? Colors.white : inactiveColor,
                             fontWeight:
-                                isSelected ? FontWeight.w600 : FontWeight.w500,
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
                           ),
                         ),
                       ],

@@ -3,16 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/dynamic_theme.dart';
 import 'blocks/action_buttons_block.dart';
 import 'blocks/banner_slider_block.dart';
+import 'blocks/bento_grid_block.dart';
 import 'blocks/button_block.dart';
 import 'blocks/card_list_block.dart';
+import 'blocks/category_tabs_block.dart';
 import 'blocks/divider_block.dart';
 import 'blocks/dynamic_form_block.dart';
+import 'blocks/editorial_list_block.dart';
+import 'blocks/floating_hero_block.dart';
 import 'blocks/grid_actions_block.dart';
 import 'blocks/hero_banner_block.dart';
 import 'blocks/info_card_block.dart';
 import 'blocks/list_items_block.dart';
 import 'blocks/searchable_list_block.dart';
 import 'blocks/spacer_block.dart';
+import 'blocks/story_strip_block.dart';
 import 'blocks/text_block.dart';
 import 'blocks/unknown_block.dart';
 import 'sdui_action_handler.dart';
@@ -103,6 +108,16 @@ class SduiRenderer extends StatelessWidget {
   /// Dispatches a single [SduiBlock] to its modular widget builder.
   Widget buildBlock(BuildContext context, SduiBlock block) {
     switch (block.type) {
+      case 'floating_hero':
+        return FloatingHeroBlock(block: block, actionHandler: actionHandler);
+      case 'bento_grid':
+        return BentoGridBlock(block: block, actionHandler: actionHandler);
+      case 'story_strip':
+        return StoryStripBlock(block: block, actionHandler: actionHandler);
+      case 'editorial_list':
+        return EditorialListBlock(block: block, actionHandler: actionHandler);
+      case 'category_tabs':
+        return CategoryTabsBlock(block: block, actionHandler: actionHandler);
       case 'hero_banner':
         return HeroBannerBlock(block: block, actionHandler: actionHandler);
       case 'banner_slider':

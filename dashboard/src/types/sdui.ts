@@ -38,8 +38,9 @@ export interface ThemeColors {
 export type ColorMode = 'light' | 'dark'
 export type BorderRadiusPreset = 'sharp' | 'rounded' | 'pill'
 export type CardStyle = 'flat' | 'outlined' | 'elevated'
+export type SurfaceLanguage = 'classic' | 'editorial' | 'glass' | 'bold'
 export type HeaderStyle = 'standard' | 'transparent' | 'centered'
-export type NavStyle = 'docked' | 'floating' | 'drawer'
+export type NavStyle = 'docked' | 'floating' | 'drawer' | 'top_tabs'
 export type FloatingActionType = 'none' | 'whatsapp' | 'call' | 'navigate'
 
 export interface FloatingActionConfig {
@@ -56,6 +57,7 @@ export interface ThemeJson {
   border_radius?: number | BorderRadiusPreset
   radius?: number | BorderRadiusPreset
   card_style?: CardStyle
+  surface_language?: SurfaceLanguage
   header_style?: HeaderStyle
   nav_style?: NavStyle
   floating_action?: FloatingActionConfig
@@ -97,6 +99,11 @@ export interface TenantConfig {
 }
 
 export type SduiBlockType =
+  | 'floating_hero'
+  | 'bento_grid'
+  | 'story_strip'
+  | 'editorial_list'
+  | 'category_tabs'
   | 'hero_banner'
   | 'banner_slider'
   | 'text_block'
@@ -178,6 +185,7 @@ export interface NormalizedTheme {
   radiusPreset: BorderRadiusPreset
   colorMode: ColorMode
   cardStyle: CardStyle
+  surfaceLanguage: SurfaceLanguage
   headerStyle: HeaderStyle
   navStyle: NavStyle
   floatingAction: FloatingActionConfig

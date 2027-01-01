@@ -263,7 +263,7 @@ export function AiAssistantDrawer({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 end-5 z-40 inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-xs font-medium text-white shadow-sm hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40 transition-colors cursor-pointer"
+          className="fixed top-16 end-3 md:top-auto md:bottom-5 md:end-5 z-40 inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 md:px-3.5 md:py-2.5 text-xs font-medium text-white shadow-sm hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700/40 transition-colors cursor-pointer"
         >
           <Sparkles className="h-4 w-4 text-teal-400" strokeWidth={1.75} />
           <span>المساعد الذكي</span>
