@@ -35,12 +35,30 @@ export interface ThemeColors {
   success?: string
 }
 
+export type ColorMode = 'light' | 'dark'
+export type BorderRadiusPreset = 'sharp' | 'rounded' | 'pill'
+export type CardStyle = 'flat' | 'outlined' | 'elevated'
+export type HeaderStyle = 'standard' | 'transparent' | 'centered'
+export type NavStyle = 'docked' | 'floating' | 'drawer'
+export type FloatingActionType = 'none' | 'whatsapp' | 'call' | 'navigate'
+
+export interface FloatingActionConfig {
+  type: FloatingActionType
+  target?: string
+  label?: string
+}
+
 export interface ThemeJson {
   direction?: 'rtl' | 'ltr'
   locale?: string
   font_family?: string
-  border_radius?: number
-  radius?: number
+  color_mode?: ColorMode
+  border_radius?: number | BorderRadiusPreset
+  radius?: number | BorderRadiusPreset
+  card_style?: CardStyle
+  header_style?: HeaderStyle
+  nav_style?: NavStyle
+  floating_action?: FloatingActionConfig
   primary?: string
   secondary?: string
   accent?: string
@@ -153,9 +171,16 @@ export interface NormalizedTheme {
   accent: string
   background: string
   surface: string
+  border: string
   textPrimary: string
   textSecondary: string
   radius: number
+  radiusPreset: BorderRadiusPreset
+  colorMode: ColorMode
+  cardStyle: CardStyle
+  headerStyle: HeaderStyle
+  navStyle: NavStyle
+  floatingAction: FloatingActionConfig
   direction: 'rtl' | 'ltr'
   fontFamily: string
 }

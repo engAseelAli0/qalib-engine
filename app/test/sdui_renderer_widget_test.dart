@@ -460,4 +460,133 @@ void main() {
     expect(launchedUris, hasLength(1));
     expect(launchedUris.first.toString(), 'https://wa.me/967770000000');
   });
+
+  testWidgets('SduiRenderer renders Component Variants cleanly under dark Design Tokens',
+      (WidgetTester tester) async {
+    final darkTheme = DynamicThemeConfig.fromJson(<String, dynamic>{
+      'font_family': 'Cairo',
+      'color_mode': 'dark',
+      'border_radius': 'rounded',
+      'card_style': 'elevated',
+      'header_style': 'centered',
+      'nav_style': 'floating',
+    });
+
+    final payload = SduiScreenPayload.fromJson(<String, dynamic>{
+      'blocks': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': 'hero-split',
+          'type': 'hero_banner',
+          'props': <String, dynamic>{
+            'variant': 'split',
+            'title': 'بانر مقسوم',
+            'subtitle': 'وصف مختصر للبانر',
+            'cta_label': 'ابدأ الآن',
+          },
+        },
+        <String, dynamic>{
+          'id': 'hero-minimal',
+          'type': 'hero_banner',
+          'props': <String, dynamic>{
+            'variant': 'minimal',
+            'title': 'بانر نصي أنيق',
+          },
+        },
+        <String, dynamic>{
+          'id': 'slider-carousel',
+          'type': 'banner_slider',
+          'props': <String, dynamic>{
+            'variant': 'card_carousel',
+            'slides': <Map<String, dynamic>>[
+              <String, dynamic>{'title': 'شريحة كاروسيل 1'},
+              <String, dynamic>{'title': 'شريحة كاروسيل 2'},
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'cards-grid',
+          'type': 'card_list',
+          'props': <String, dynamic>{
+            'variant': 'grid_2',
+            'title': 'شبكة المنتجات',
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{'title': 'منتج أ', 'price': '50 ر.س'},
+              <String, dynamic>{'title': 'منتج ب', 'price': '75 ر.س'},
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'cards-horiz',
+          'type': 'card_list',
+          'props': <String, dynamic>{
+            'variant': 'horizontal',
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{'title': 'طبق أفقي 1', 'price': '30 ر.س'},
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'acts-pills',
+          'type': 'action_buttons',
+          'props': <String, dynamic>{
+            'variant': 'pills',
+            'buttons': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'label': 'زر دائري',
+                'action_type': 'navigate',
+                'target': '/home',
+              },
+            ],
+          },
+        },
+        <String, dynamic>{
+          'id': 'form-filled',
+          'type': 'form',
+          'props': <String, dynamic>{
+            'variant': 'filled',
+            'title': 'نموذج مملوء',
+            'submit_label': 'حفظ',
+            'fields': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'name': 'full_name',
+                'label': 'الاسم',
+                'type': 'text',
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: darkTheme.toThemeData(),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: SduiRenderer(
+              payload: payload,
+              actionHandler: SduiActionHandler(
+                onNavigate: (_) {},
+                uriLauncher: (_) async => true,
+              ),
+              onFormSubmit: (_, _) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('بانر مقسوم'), findsOneWidget);
+    expect(find.text('بانر نصي أنيق'), findsOneWidget);
+    expect(find.text('شريحة كاروسيل 1'), findsOneWidget);
+
+    final outerScrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('نموذج مملوء'),
+      300,
+      scrollable: outerScrollable,
+    );
+    expect(find.text('نموذج مملوء'), findsOneWidget);
+  });
 }

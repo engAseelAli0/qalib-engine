@@ -31,6 +31,17 @@ export function BlockFieldsEditor({
     case 'hero_banner':
       return (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="نمط التخطيط (variant)" className="sm:col-span-2">
+            <select
+              className={inputCls}
+              value={String(props.variant ?? 'overlay')}
+              onChange={(e) => setProp('variant', e.target.value)}
+            >
+              <option value="overlay">صورة خلفية كاملة ونص فوقها (overlay)</option>
+              <option value="split">صورة بجانب النص (split)</option>
+              <option value="minimal">ترحيب نصي أنيق بدون صورة ثقيلة (minimal)</option>
+            </select>
+          </Field>
           <Field label="الشارة (badge)">
             <input
               type="text"
@@ -114,6 +125,16 @@ export function BlockFieldsEditor({
       }
       return (
         <div className="space-y-3">
+          <Field label="نمط التخطيط (variant)">
+            <select
+              className={inputCls}
+              value={String(props.variant ?? 'full_width')}
+              onChange={(e) => setProp('variant', e.target.value)}
+            >
+              <option value="full_width">عرض كامل (full_width)</option>
+              <option value="card_carousel">بطاقات بحواف ظاهرة (card_carousel)</option>
+            </select>
+          </Field>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-zinc-600">
               الشرائح ({slides.length})
@@ -263,14 +284,27 @@ export function BlockFieldsEditor({
       }
       return (
         <div className="space-y-3">
-          <Field label="عنوان القسم">
-            <input
-              type="text"
-              className={inputCls}
-              value={String(props.title ?? '')}
-              onChange={(e) => setProp('title', e.target.value)}
-            />
-          </Field>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="عنوان القسم">
+              <input
+                type="text"
+                className={inputCls}
+                value={String(props.title ?? '')}
+                onChange={(e) => setProp('title', e.target.value)}
+              />
+            </Field>
+            <Field label="نمط التخطيط (variant)">
+              <select
+                className={inputCls}
+                value={String(props.variant ?? 'list_tile')}
+                onChange={(e) => setProp('variant', e.target.value)}
+              >
+                <option value="list_tile">صفوف تفصيلية (list_tile)</option>
+                <option value="grid_2">شبكة عمودين للمتاجر (grid_2)</option>
+                <option value="horizontal">تمرير أفقي للعروض والمطاعم (horizontal)</option>
+              </select>
+            </Field>
+          </div>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-zinc-600">
               البطاقات ({items.length})
@@ -521,14 +555,18 @@ export function BlockFieldsEditor({
                 onChange={(e) => setProp('title', e.target.value)}
               />
             </Field>
-            <Field label="التخطيط">
+            <Field label="نمط التخطيط (variant)">
               <select
                 className={inputCls}
-                value={String(props.layout ?? 'row')}
-                onChange={(e) => setProp('layout', e.target.value)}
+                value={String(
+                  props.variant ??
+                    (props.layout === 'column' ? 'stacked' : 'grid'),
+                )}
+                onChange={(e) => setProp('variant', e.target.value)}
               >
-                <option value="row">صف أفقي (row)</option>
-                <option value="column">عمودي (column)</option>
+                <option value="grid">مربعات بأيقونات (grid)</option>
+                <option value="pills">أزرار دائرية أفقية (pills)</option>
+                <option value="stacked">أزرار عريضة متراصة (stacked)</option>
               </select>
             </Field>
           </div>
@@ -767,6 +805,17 @@ export function BlockFieldsEditor({
                 value={String(props.success_message ?? '')}
                 onChange={(e) => setProp('success_message', e.target.value)}
               />
+            </Field>
+            <Field label="نمط النموذج (variant)" className="sm:col-span-2">
+              <select
+                className={inputCls}
+                value={String(props.variant ?? 'outlined')}
+                onChange={(e) => setProp('variant', e.target.value)}
+              >
+                <option value="outlined">بإطار واضح (outlined)</option>
+                <option value="filled">خلفية ناعمة (filled)</option>
+                <option value="compact">مسافات مضغوطة (compact)</option>
+              </select>
             </Field>
           </div>
 

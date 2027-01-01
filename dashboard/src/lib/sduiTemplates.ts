@@ -73,10 +73,131 @@ export const LEGACY_BLOCK_LABELS: Record<string, string> = {
 }
 
 export const FONT_OPTIONS: { value: string; label: string }[] = [
-  { value: 'IBM Plex Sans Arabic', label: 'IBM Plex Sans Arabic (افتراضي)' },
+  { value: 'IBM Plex Sans Arabic', label: 'IBM Plex Sans Arabic' },
   { value: 'Cairo', label: 'Cairo' },
   { value: 'Tajawal', label: 'Tajawal' },
+  { value: 'Almarai', label: 'Almarai' },
 ]
+
+export interface DesignPresetDefinition {
+  id: 'medical_clean' | 'luxury_dark' | 'modern_store' | 'corporate_formal'
+  name: string
+  subtitle: string
+  tokens: {
+    fontFamily: string
+    colorMode: 'light' | 'dark'
+    radiusPreset: 'sharp' | 'rounded' | 'pill'
+    cardStyle: 'flat' | 'outlined' | 'elevated'
+    headerStyle: 'standard' | 'transparent' | 'centered'
+    navStyle: 'docked' | 'floating' | 'drawer'
+    primary: string
+    secondary: string
+    accent: string
+    background: string
+    surface: string
+    floatingAction: {
+      type: 'none' | 'whatsapp' | 'call' | 'navigate'
+      target?: string
+      label?: string
+    }
+  }
+}
+
+export const DESIGN_PRESETS: DesignPresetDefinition[] = [
+  {
+    id: 'medical_clean',
+    name: 'عيادة نظيفة (Medical Clean)',
+    subtitle: 'Tajawal · حواف ناعمة · Outlined · شريط ثابت',
+    tokens: {
+      fontFamily: 'Tajawal',
+      colorMode: 'light',
+      radiusPreset: 'rounded',
+      cardStyle: 'outlined',
+      headerStyle: 'standard',
+      navStyle: 'docked',
+      primary: '#0F766E',
+      secondary: '#14B8A6',
+      accent: '#0284C7',
+      background: '#F8FAFC',
+      surface: '#FFFFFF',
+      floatingAction: { type: 'call', target: '+967770000000', label: 'اتصال' },
+    },
+  },
+  {
+    id: 'luxury_dark',
+    name: 'فاخر داكن (Luxury Dark)',
+    subtitle: 'Almarai · وضع داكن · حواف مستديرة · شريط عائم',
+    tokens: {
+      fontFamily: 'Almarai',
+      colorMode: 'dark',
+      radiusPreset: 'rounded',
+      cardStyle: 'outlined',
+      headerStyle: 'centered',
+      navStyle: 'floating',
+      primary: '#D97706',
+      secondary: '#F59E0B',
+      accent: '#FBBF24',
+      background: '#09090B',
+      surface: '#18181B',
+      floatingAction: { type: 'none' },
+    },
+  },
+  {
+    id: 'modern_store',
+    name: 'متجر عصري (Modern Store)',
+    subtitle: 'Cairo · Elevated · شريط عائم · زر واتساب عائم',
+    tokens: {
+      fontFamily: 'Cairo',
+      colorMode: 'light',
+      radiusPreset: 'rounded',
+      cardStyle: 'elevated',
+      headerStyle: 'centered',
+      navStyle: 'floating',
+      primary: '#18181B',
+      secondary: '#0F766E',
+      accent: '#D97706',
+      background: '#FAFAFA',
+      surface: '#FFFFFF',
+      floatingAction: { type: 'whatsapp', target: '+967770000000', label: 'واتساب' },
+    },
+  },
+  {
+    id: 'corporate_formal',
+    name: 'مؤسسي رسمي (Corporate)',
+    subtitle: 'IBM Plex · حواف حادة · Flat · قائمة جانبية',
+    tokens: {
+      fontFamily: 'IBM Plex Sans Arabic',
+      colorMode: 'light',
+      radiusPreset: 'sharp',
+      cardStyle: 'flat',
+      headerStyle: 'standard',
+      navStyle: 'drawer',
+      primary: '#1D4ED8',
+      secondary: '#0F766E',
+      accent: '#475569',
+      background: '#F4F4F5',
+      surface: '#FFFFFF',
+      floatingAction: { type: 'none' },
+    },
+  },
+]
+
+export function radiusPresetToPx(preset: 'sharp' | 'rounded' | 'pill' | number | undefined): number {
+  if (preset === 'sharp') return 4
+  if (preset === 'rounded') return 12
+  if (preset === 'pill') return 22
+  if (typeof preset === 'number' && !Number.isNaN(preset)) return preset
+  return 12
+}
+
+export function pxToRadiusPreset(raw: 'sharp' | 'rounded' | 'pill' | number | undefined): 'sharp' | 'rounded' | 'pill' {
+  if (raw === 'sharp' || raw === 'rounded' || raw === 'pill') return raw
+  if (typeof raw === 'number') {
+    if (raw <= 6) return 'sharp'
+    if (raw >= 18) return 'pill'
+  }
+  return 'rounded'
+}
 
 export const ICON_OPTIONS: { value: string; label: string }[] = [
   { value: 'home_rounded', label: 'الرئيسية (home)' },
@@ -353,20 +474,77 @@ export function createDefaultBlock(type: SduiBlockType): SduiBlock {
 
 export function normalizeTheme(theme?: ThemeJson | null): NormalizedTheme {
   const colors = theme?.colors
+  const colorMode = theme?.color_mode === 'dark' ? 'dark' : 'light'
+  const isDark = colorMode === 'dark'
+
+  const rawBg = colors?.background || theme?.background
+  const rawSurface = colors?.surface || theme?.surface
+  const defaultBg = isDark ? '#09090B' : '#FAFAFA'
+  const defaultSurface = isDark ? '#18181B' : '#FFFFFF'
+
+  // If color_mode is dark and stored colors are still light defaults, swap cleanly
+  const background =
+    isDark && (!rawBg || rawBg.toUpperCase() === '#FAFAFA' || rawBg.toUpperCase() === '#F8FAFC')
+      ? defaultBg
+      : rawBg || defaultBg
+  const surface =
+    isDark && (!rawSurface || rawSurface.toUpperCase() === '#FFFFFF')
+      ? defaultSurface
+      : rawSurface || defaultSurface
+
+  const rawRadius = theme?.border_radius ?? theme?.radius
+  const radiusPreset = pxToRadiusPreset(rawRadius)
+  const radius = radiusPresetToPx(rawRadius)
+
+  const cardStyle =
+    theme?.card_style === 'flat' ||
+    theme?.card_style === 'outlined' ||
+    theme?.card_style === 'elevated'
+      ? theme.card_style
+      : 'outlined'
+
+  const headerStyle =
+    theme?.header_style === 'standard' ||
+    theme?.header_style === 'transparent' ||
+    theme?.header_style === 'centered'
+      ? theme.header_style
+      : 'standard'
+
+  const navStyle =
+    theme?.nav_style === 'docked' ||
+    theme?.nav_style === 'floating' ||
+    theme?.nav_style === 'drawer'
+      ? theme.nav_style
+      : 'docked'
+
+  const rawFab = theme?.floating_action
+  const fabType =
+    rawFab?.type === 'whatsapp' ||
+    rawFab?.type === 'call' ||
+    rawFab?.type === 'navigate'
+      ? rawFab.type
+      : 'none'
+
   return {
     primary: colors?.primary || theme?.primary || '#0F766E',
     secondary: colors?.secondary || theme?.secondary || '#14B8A6',
     accent: colors?.accent || theme?.accent || '#D97706',
-    background: colors?.background || theme?.background || '#FAFAFA',
-    surface: colors?.surface || theme?.surface || '#FFFFFF',
-    textPrimary: colors?.text_primary || '#09090B',
-    textSecondary: colors?.text_secondary || '#71717A',
-    radius:
-      typeof theme?.border_radius === 'number'
-        ? theme.border_radius
-        : typeof theme?.radius === 'number'
-          ? theme.radius
-          : 10,
+    background,
+    surface,
+    border: isDark ? '#27272A' : '#E4E4E7',
+    textPrimary: isDark ? '#FAFAFA' : (colors?.text_primary || '#09090B'),
+    textSecondary: isDark ? '#A1A1AA' : (colors?.text_secondary || '#71717A'),
+    radius,
+    radiusPreset,
+    colorMode,
+    cardStyle,
+    headerStyle,
+    navStyle,
+    floatingAction: {
+      type: fabType,
+      target: rawFab?.target ?? '',
+      label: rawFab?.label ?? '',
+    },
     direction: theme?.direction === 'ltr' ? 'ltr' : 'rtl',
     fontFamily: theme?.font_family || 'IBM Plex Sans Arabic',
   }

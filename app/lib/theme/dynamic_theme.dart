@@ -1,8 +1,57 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Typography helpers using `IBM Plex Sans Arabic` for UI prose and
-/// `JetBrains Mono` exclusively for technical slugs, route keys, and versions.
+enum QalibColorMode { light, dark }
+
+enum QalibCardStyle { flat, outlined, elevated }
+
+enum QalibHeaderStyle { standard, transparent, centered }
+
+enum QalibNavStyle { docked, floating, drawer }
+
+enum QalibFloatingActionType { none, whatsapp, call, navigate }
+
+@immutable
+class QalibFloatingActionConfig {
+  const QalibFloatingActionConfig({
+    required this.type,
+    this.target,
+    this.label,
+  });
+
+  final QalibFloatingActionType type;
+  final String? target;
+  final String? label;
+
+  static const QalibFloatingActionConfig none = QalibFloatingActionConfig(
+    type: QalibFloatingActionType.none,
+  );
+
+  bool get isEnabled => type != QalibFloatingActionType.none;
+
+  factory QalibFloatingActionConfig.fromJson(dynamic raw) {
+    if (raw is! Map) return none;
+    final map = Map<String, dynamic>.from(raw);
+    final rawType = (map['type'] ?? 'none').toString().trim().toLowerCase();
+    final type = switch (rawType) {
+      'whatsapp' => QalibFloatingActionType.whatsapp,
+      'call' => QalibFloatingActionType.call,
+      'navigate' => QalibFloatingActionType.navigate,
+      _ => QalibFloatingActionType.none,
+    };
+    final target = map['target']?.toString().trim();
+    final label = map['label']?.toString().trim();
+    return QalibFloatingActionConfig(
+      type: type,
+      target: (target != null && target.isNotEmpty) ? target : null,
+      label: (label != null && label.isNotEmpty) ? label : null,
+    );
+  }
+}
+
+/// Typography helpers supporting `IBM Plex Sans Arabic`, `Cairo`, `Tajawal`,
+/// and `Almarai` for Arabic UI prose, paired with `JetBrains Mono` for
+/// technical slugs, route keys, and versions.
 class QalibTypography {
   static TextStyle arabic({
     double fontSize = 14,
@@ -11,6 +60,7 @@ class QalibTypography {
     double? height,
     double? letterSpacing,
     List<FontFeature>? fontFeatures,
+    String? fontFamily,
   }) {
     final base = TextStyle(
       fontSize: fontSize,
@@ -20,7 +70,17 @@ class QalibTypography {
       letterSpacing: letterSpacing,
       fontFeatures: fontFeatures,
     );
+    final normalized = (fontFamily ?? '').trim().toLowerCase();
     try {
+      if (normalized == 'cairo') {
+        return GoogleFonts.cairo(textStyle: base);
+      }
+      if (normalized == 'tajawal') {
+        return GoogleFonts.tajawal(textStyle: base);
+      }
+      if (normalized == 'almarai') {
+        return GoogleFonts.almarai(textStyle: base);
+      }
       return GoogleFonts.ibmPlexSansArabic(textStyle: base);
     } catch (_) {
       return base;
@@ -50,9 +110,9 @@ class QalibTypography {
 
 /// Parsed design tokens derived from `tenant_configs.theme_json`.
 ///
-/// Anchored to a calm, neutral-first palette (`#FAFAFA` background, `#FFFFFF`
-/// surfaces, `#E4E4E7` hairline borders, `#09090B` primary ink, `#71717A` muted
-/// ink) while using the tenant's `primary` color with restraint.
+/// Supports per-tenant Design Tokens (`font_family`, `color_mode`,
+/// `border_radius`, `card_style`, `header_style`, `nav_style`,
+/// `floating_action`) with backward-compatible defaults.
 @immutable
 class DynamicThemeConfig {
   const DynamicThemeConfig({
@@ -70,6 +130,11 @@ class DynamicThemeConfig {
     required this.textDirection,
     required this.locale,
     this.fontFamily,
+    this.colorMode = QalibColorMode.light,
+    this.cardStyle = QalibCardStyle.outlined,
+    this.headerStyle = QalibHeaderStyle.standard,
+    this.navStyle = QalibNavStyle.docked,
+    this.floatingAction = QalibFloatingActionConfig.none,
   });
 
   final Color primary;
@@ -86,6 +151,11 @@ class DynamicThemeConfig {
   final TextDirection textDirection;
   final Locale locale;
   final String? fontFamily;
+  final QalibColorMode colorMode;
+  final QalibCardStyle cardStyle;
+  final QalibHeaderStyle headerStyle;
+  final QalibNavStyle navStyle;
+  final QalibFloatingActionConfig floatingAction;
 
   static const DynamicThemeConfig fallback = DynamicThemeConfig(
     primary: Color(0xFF0F766E),
@@ -111,17 +181,46 @@ class DynamicThemeConfig {
         ? Map<String, dynamic>.from(rawColors)
         : const <String, dynamic>{};
 
+    final rawColorMode =
+        (json['color_mode'] ?? 'light').toString().trim().toLowerCase();
+    final colorMode =
+        rawColorMode == 'dark' ? QalibColorMode.dark : QalibColorMode.light;
+    final isDark = colorMode == QalibColorMode.dark;
+
     Color pickColor(String key, Color defaultValue) {
       final value = colors[key] ?? json[key];
       return parseHexColor(value?.toString()) ?? defaultValue;
     }
 
     final rawRadius = json['border_radius'] ?? json['radius'];
-    final parsedRadius = rawRadius is num
-        ? rawRadius.toDouble().clamp(0.0, 32.0)
-        : (rawRadius is String
-            ? (double.tryParse(rawRadius)?.clamp(0.0, 32.0) ?? fallback.radius)
-            : fallback.radius);
+    final parsedRadius = _parseRadius(rawRadius, fallback.radius);
+
+    final rawCardStyle =
+        (json['card_style'] ?? 'outlined').toString().trim().toLowerCase();
+    final cardStyle = switch (rawCardStyle) {
+      'flat' => QalibCardStyle.flat,
+      'elevated' => QalibCardStyle.elevated,
+      _ => QalibCardStyle.outlined,
+    };
+
+    final rawHeaderStyle =
+        (json['header_style'] ?? 'standard').toString().trim().toLowerCase();
+    final headerStyle = switch (rawHeaderStyle) {
+      'transparent' => QalibHeaderStyle.transparent,
+      'centered' => QalibHeaderStyle.centered,
+      _ => QalibHeaderStyle.standard,
+    };
+
+    final rawNavStyle =
+        (json['nav_style'] ?? 'docked').toString().trim().toLowerCase();
+    final navStyle = switch (rawNavStyle) {
+      'floating' => QalibNavStyle.floating,
+      'drawer' => QalibNavStyle.drawer,
+      _ => QalibNavStyle.docked,
+    };
+
+    final floatingAction =
+        QalibFloatingActionConfig.fromJson(json['floating_action']);
 
     final rawLocale = (json['locale'] ?? 'ar').toString().trim().toLowerCase();
     final localeCode =
@@ -141,18 +240,52 @@ class DynamicThemeConfig {
       primary: pickColor('primary', fallback.primary),
       secondary: pickColor('secondary', fallback.secondary),
       accent: pickColor('accent', fallback.accent),
-      background: pickColor('background', fallback.background),
-      surface: pickColor('surface', fallback.surface),
-      border: pickColor('border', fallback.border),
-      textPrimary: pickColor('text_primary', fallback.textPrimary),
-      textSecondary: pickColor('text_secondary', fallback.textSecondary),
+      background: pickColor(
+        'background',
+        isDark ? const Color(0xFF09090B) : fallback.background,
+      ),
+      surface: pickColor(
+        'surface',
+        isDark ? const Color(0xFF18181B) : fallback.surface,
+      ),
+      border: pickColor(
+        'border',
+        isDark ? const Color(0xFF27272A) : fallback.border,
+      ),
+      textPrimary: pickColor(
+        'text_primary',
+        isDark ? const Color(0xFFFAFAFA) : fallback.textPrimary,
+      ),
+      textSecondary: pickColor(
+        'text_secondary',
+        isDark ? const Color(0xFFA1A1AA) : fallback.textSecondary,
+      ),
       error: pickColor('error', fallback.error),
       success: pickColor('success', fallback.success),
       radius: parsedRadius,
       textDirection: direction,
       locale: Locale(localeCode),
       fontFamily: (rawFont != null && rawFont.isNotEmpty) ? rawFont : null,
+      colorMode: colorMode,
+      cardStyle: cardStyle,
+      headerStyle: headerStyle,
+      navStyle: navStyle,
+      floatingAction: floatingAction,
     );
+  }
+
+  static double _parseRadius(dynamic rawRadius, double defaultValue) {
+    if (rawRadius is num) {
+      return rawRadius.toDouble().clamp(0.0, 32.0);
+    }
+    if (rawRadius is String) {
+      final token = rawRadius.trim().toLowerCase();
+      if (token == 'sharp') return 4.0;
+      if (token == 'rounded') return 12.0;
+      if (token == 'pill') return 22.0;
+      return double.tryParse(token)?.clamp(0.0, 32.0) ?? defaultValue;
+    }
+    return defaultValue;
   }
 
   /// Safely parses `#RRGGBB`, `RRGGBB`, or `#AARRGGBB` hex color strings.
@@ -170,14 +303,14 @@ class DynamicThemeConfig {
     return null;
   }
 
-  /// Crisp studio radius clamped to 8–12px for consistent visual craft.
-  double get controlRadius => radius.clamp(8.0, 12.0);
+  /// Radius clamped to the Design Token range (4px sharp – 22px pill).
+  double get controlRadius => radius.clamp(4.0, 22.0);
 
   ThemeData toThemeData() {
-    final brightness =
-        ThemeData.estimateBrightnessForColor(background) == Brightness.dark
-            ? Brightness.dark
-            : Brightness.light;
+    final brightness = colorMode == QalibColorMode.dark ||
+            ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? Brightness.dark
+        : Brightness.light;
 
     final onPrimary =
         ThemeData.estimateBrightnessForColor(primary) == Brightness.dark
@@ -198,7 +331,8 @@ class DynamicThemeConfig {
     );
 
     final cardRadius = BorderRadius.circular(controlRadius);
-    final inputRadius = BorderRadius.circular(controlRadius.clamp(8.0, 10.0));
+    final inputRadius = BorderRadius.circular(controlRadius.clamp(4.0, 16.0));
+    final ff = fontFamily;
 
     final baseTextTheme = TextTheme(
       headlineSmall: QalibTypography.arabic(
@@ -207,6 +341,7 @@ class DynamicThemeConfig {
         color: textPrimary,
         height: 1.35,
         letterSpacing: -0.25,
+        fontFamily: ff,
       ),
       titleLarge: QalibTypography.arabic(
         fontSize: 18,
@@ -214,6 +349,7 @@ class DynamicThemeConfig {
         color: textPrimary,
         height: 1.35,
         letterSpacing: -0.2,
+        fontFamily: ff,
       ),
       titleMedium: QalibTypography.arabic(
         fontSize: 16,
@@ -221,50 +357,67 @@ class DynamicThemeConfig {
         color: textPrimary,
         height: 1.4,
         letterSpacing: -0.15,
+        fontFamily: ff,
       ),
       titleSmall: QalibTypography.arabic(
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: textPrimary,
         height: 1.4,
+        fontFamily: ff,
       ),
       bodyLarge: QalibTypography.arabic(
         fontSize: 15,
         fontWeight: FontWeight.w400,
         color: textPrimary,
         height: 1.55,
+        fontFamily: ff,
       ),
       bodyMedium: QalibTypography.arabic(
         fontSize: 14,
         fontWeight: FontWeight.w400,
         color: textSecondary,
         height: 1.55,
+        fontFamily: ff,
       ),
       bodySmall: QalibTypography.arabic(
         fontSize: 12,
         fontWeight: FontWeight.w400,
         color: textSecondary,
         height: 1.5,
+        fontFamily: ff,
       ),
       labelLarge: QalibTypography.arabic(
         fontSize: 14,
         fontWeight: FontWeight.w600,
         color: textPrimary,
         fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        fontFamily: ff,
       ),
       labelMedium: QalibTypography.arabic(
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: textSecondary,
         fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        fontFamily: ff,
       ),
       labelSmall: QalibTypography.arabic(
         fontSize: 11,
         fontWeight: FontWeight.w500,
         color: textSecondary,
         fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        fontFamily: ff,
       ),
     );
+
+    final cardSide = switch (cardStyle) {
+      QalibCardStyle.flat => BorderSide.none,
+      QalibCardStyle.elevated => BorderSide(
+          color: border.withValues(alpha: 0.4),
+          width: 0.5,
+        ),
+      QalibCardStyle.outlined => BorderSide(color: border, width: 1),
+    };
 
     return ThemeData(
       useMaterial3: true,
@@ -279,24 +432,29 @@ class DynamicThemeConfig {
       ),
       cardTheme: CardThemeData(
         color: surface,
-        elevation: 0,
-        shadowColor: Colors.transparent,
+        elevation: cardStyle == QalibCardStyle.elevated ? 2.5 : 0,
+        shadowColor: cardStyle == QalibCardStyle.elevated
+            ? Colors.black.withValues(alpha: brightness == Brightness.dark ? 0.4 : 0.1)
+            : Colors.transparent,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: cardRadius,
-          side: BorderSide(color: border, width: 1),
+          side: cardSide,
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: surface,
+        backgroundColor:
+            headerStyle == QalibHeaderStyle.transparent ? Colors.transparent : surface,
         foregroundColor: textPrimary,
         elevation: 0,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        centerTitle: false,
+        centerTitle: headerStyle == QalibHeaderStyle.centered,
         titleSpacing: 16,
-        shape: Border(bottom: BorderSide(color: border, width: 1)),
+        shape: headerStyle == QalibHeaderStyle.transparent
+            ? null
+            : Border(bottom: BorderSide(color: border, width: 1)),
         titleTextStyle: baseTextTheme.titleMedium,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -311,6 +469,7 @@ class DynamicThemeConfig {
           textStyle: QalibTypography.arabic(
             fontSize: 14,
             fontWeight: FontWeight.w600,
+            fontFamily: ff,
           ),
         ),
       ),
@@ -326,6 +485,7 @@ class DynamicThemeConfig {
           textStyle: QalibTypography.arabic(
             fontSize: 14,
             fontWeight: FontWeight.w600,
+            fontFamily: ff,
           ),
         ),
       ),
@@ -338,6 +498,7 @@ class DynamicThemeConfig {
           textStyle: QalibTypography.arabic(
             fontSize: 14,
             fontWeight: FontWeight.w600,
+            fontFamily: ff,
           ),
         ),
       ),
@@ -383,6 +544,7 @@ class DynamicThemeConfig {
           fontSize: 13,
           fontWeight: FontWeight.w500,
           color: Colors.white,
+          fontFamily: ff,
         ),
         behavior: SnackBarBehavior.floating,
         elevation: 0,
@@ -398,13 +560,19 @@ class DynamicThemeConfig {
           accent: accent,
           textPrimary: textPrimary,
           textSecondary: textSecondary,
+          colorMode: colorMode,
+          cardStyle: cardStyle,
+          headerStyle: headerStyle,
+          navStyle: navStyle,
+          floatingAction: floatingAction,
+          fontFamily: ff,
         ),
       ],
     );
   }
 }
 
-/// Custom theme extension exposing extra tenant design tokens to SDUI blocks.
+/// Custom theme extension exposing tenant design tokens to SDUI blocks & shell.
 @immutable
 class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
   const QalibThemeTokens({
@@ -414,6 +582,12 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
     required this.accent,
     required this.textPrimary,
     required this.textSecondary,
+    this.colorMode = QalibColorMode.light,
+    this.cardStyle = QalibCardStyle.outlined,
+    this.headerStyle = QalibHeaderStyle.standard,
+    this.navStyle = QalibNavStyle.docked,
+    this.floatingAction = QalibFloatingActionConfig.none,
+    this.fontFamily,
   });
 
   final double radius;
@@ -422,6 +596,50 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
   final Color accent;
   final Color textPrimary;
   final Color textSecondary;
+  final QalibColorMode colorMode;
+  final QalibCardStyle cardStyle;
+  final QalibHeaderStyle headerStyle;
+  final QalibNavStyle navStyle;
+  final QalibFloatingActionConfig floatingAction;
+  final String? fontFamily;
+
+  /// Builds a BoxDecoration respecting the active tenant's `cardStyle` & `radius`.
+  BoxDecoration cardDecoration(
+    BuildContext context, {
+    Color? color,
+    BorderRadius? borderRadius,
+  }) {
+    final surface = color ?? Theme.of(context).colorScheme.surface;
+    final br = borderRadius ?? BorderRadius.circular(radius);
+    return switch (cardStyle) {
+      QalibCardStyle.flat => BoxDecoration(
+          color: surface,
+          borderRadius: br,
+        ),
+      QalibCardStyle.elevated => BoxDecoration(
+          color: surface,
+          borderRadius: br,
+          border: Border.all(
+            color: border.withValues(alpha: 0.4),
+            width: 0.5,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(
+                alpha: colorMode == QalibColorMode.dark ? 0.32 : 0.07,
+              ),
+              blurRadius: 12,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+      QalibCardStyle.outlined => BoxDecoration(
+          color: surface,
+          borderRadius: br,
+          border: Border.all(color: border, width: 1),
+        ),
+    };
+  }
 
   static QalibThemeTokens of(BuildContext context) {
     return Theme.of(context).extension<QalibThemeTokens>() ??
@@ -443,6 +661,12 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
     Color? accent,
     Color? textPrimary,
     Color? textSecondary,
+    QalibColorMode? colorMode,
+    QalibCardStyle? cardStyle,
+    QalibHeaderStyle? headerStyle,
+    QalibNavStyle? navStyle,
+    QalibFloatingActionConfig? floatingAction,
+    String? fontFamily,
   }) {
     return QalibThemeTokens(
       radius: radius ?? this.radius,
@@ -451,6 +675,12 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
       accent: accent ?? this.accent,
       textPrimary: textPrimary ?? this.textPrimary,
       textSecondary: textSecondary ?? this.textSecondary,
+      colorMode: colorMode ?? this.colorMode,
+      cardStyle: cardStyle ?? this.cardStyle,
+      headerStyle: headerStyle ?? this.headerStyle,
+      navStyle: navStyle ?? this.navStyle,
+      floatingAction: floatingAction ?? this.floatingAction,
+      fontFamily: fontFamily ?? this.fontFamily,
     );
   }
 
@@ -465,6 +695,12 @@ class QalibThemeTokens extends ThemeExtension<QalibThemeTokens> {
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t) ?? textPrimary,
       textSecondary:
           Color.lerp(textSecondary, other.textSecondary, t) ?? textSecondary,
+      colorMode: t < 0.5 ? colorMode : other.colorMode,
+      cardStyle: t < 0.5 ? cardStyle : other.cardStyle,
+      headerStyle: t < 0.5 ? headerStyle : other.headerStyle,
+      navStyle: t < 0.5 ? navStyle : other.navStyle,
+      floatingAction: t < 0.5 ? floatingAction : other.floatingAction,
+      fontFamily: t < 0.5 ? fontFamily : other.fontFamily,
     );
   }
 }

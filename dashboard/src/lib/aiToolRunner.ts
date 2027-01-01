@@ -9,14 +9,26 @@ import {
   saveTenantConfig,
 } from './api'
 import { supabase } from './supabase'
-import { generateBlockId, normalizeScreenPayload } from './sduiTemplates'
+import {
+  generateBlockId,
+  normalizeScreenPayload,
+  pxToRadiusPreset,
+  radiusPresetToPx,
+} from './sduiTemplates'
 import { SUPPORTED_BLOCK_TYPES } from './aiToolDeclarations'
 import type { AiUndoSnapshot } from './aiExecutor'
 import type { AiExecutionMode } from './aiSettings'
 import type {
+  BorderRadiusPreset,
+  CardStyle,
+  ColorMode,
   FeatureFlags,
+  FloatingActionConfig,
+  FloatingActionType,
+  HeaderStyle,
   NavigationJson,
   NavigationTab,
+  NavStyle,
   ScreenRecord,
   SduiBlock,
   SduiScreenPayload,
@@ -39,6 +51,50 @@ const VALID_FIELD_TYPES = new Set([
   'date',
   'checkbox',
 ])
+
+function parseRadiusPreset(
+  val: unknown,
+  fallback: BorderRadiusPreset,
+): BorderRadiusPreset {
+  if (val === 'sharp' || val === 'rounded' || val === 'pill') return val
+  if (typeof val === 'number') return pxToRadiusPreset(val)
+  return fallback
+}
+
+function parseCardStyle(val: unknown, fallback: CardStyle): CardStyle {
+  return val === 'flat' || val === 'outlined' || val === 'elevated'
+    ? val
+    : fallback
+}
+
+function parseHeaderStyle(val: unknown, fallback: HeaderStyle): HeaderStyle {
+  return val === 'standard' || val === 'transparent' || val === 'centered'
+    ? val
+    : fallback
+}
+
+function parseNavStyle(val: unknown, fallback: NavStyle): NavStyle {
+  return val === 'docked' || val === 'floating' || val === 'drawer'
+    ? val
+    : fallback
+}
+
+function parseFloatingAction(val: unknown): FloatingActionConfig {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) {
+    return { type: 'none' }
+  }
+  const obj = val as Record<string, unknown>
+  const rawType = String(obj.type ?? 'none')
+  const type: FloatingActionType =
+    rawType === 'whatsapp' || rawType === 'call' || rawType === 'navigate'
+      ? rawType
+      : 'none'
+  return {
+    type,
+    target: typeof obj.target === 'string' ? obj.target.trim() : undefined,
+    label: typeof obj.label === 'string' ? obj.label.trim() : undefined,
+  }
+}
 
 export interface ToolRunContext {
   userId: string
@@ -412,6 +468,7 @@ export async function executeAgentToolCall(
         ctx.targetTenantId = created.id
 
         const existingCfg = await fetchTenantConfig(created.id)
+        const colorMode: ColorMode = args.color_mode === 'dark' ? 'dark' : 'light'
         const primary = HEX_RE.test(String(args.primary_color ?? ''))
           ? String(args.primary_color)
           : '#0F766E'
@@ -423,17 +480,35 @@ export async function executeAgentToolCall(
           : '#D97706'
         const background = HEX_RE.test(String(args.background_color ?? ''))
           ? String(args.background_color)
-          : '#FAFAFA'
+          : colorMode === 'dark'
+            ? '#09090B'
+            : '#FAFAFA'
         const surface = HEX_RE.test(String(args.surface_color ?? ''))
           ? String(args.surface_color)
-          : '#FFFFFF'
+          : colorMode === 'dark'
+            ? '#18181B'
+            : '#FFFFFF'
+        const radiusPreset = parseRadiusPreset(args.border_radius, 'rounded')
+        const radiusPx =
+          typeof args.border_radius === 'number'
+            ? Math.max(0, Math.min(24, args.border_radius))
+            : radiusPresetToPx(radiusPreset)
+        const cardStyle = parseCardStyle(args.card_style, 'outlined')
+        const headerStyle = parseHeaderStyle(args.header_style, 'standard')
+        const navStyle = parseNavStyle(args.nav_style, 'docked')
+        const floatingAction = parseFloatingAction(args.floating_action)
 
         const themeJson: ThemeJson = {
           direction: 'rtl',
           locale: 'ar',
           font_family: String(args.font_family ?? 'IBM Plex Sans Arabic'),
-          border_radius: 10,
-          radius: 10,
+          color_mode: colorMode,
+          border_radius: radiusPreset,
+          radius: radiusPx,
+          card_style: cardStyle,
+          header_style: headerStyle,
+          nav_style: navStyle,
+          floating_action: floatingAction,
           primary,
           secondary,
           accent,
@@ -446,8 +521,8 @@ export async function executeAgentToolCall(
             accent,
             background,
             surface,
-            text_primary: '#09090B',
-            text_secondary: '#71717A',
+            text_primary: colorMode === 'dark' ? '#FAFAFA' : '#09090B',
+            text_secondary: colorMode === 'dark' ? '#A1A1AA' : '#71717A',
           },
         }
 
@@ -497,6 +572,15 @@ export async function executeAgentToolCall(
           surface: baseTheme.surface ?? '#FFFFFF',
         }
 
+        const colorMode: ColorMode =
+          args.color_mode === 'dark' || args.color_mode === 'light'
+            ? args.color_mode
+            : (baseTheme.color_mode ?? 'light')
+        const switchedToDark =
+          args.color_mode === 'dark' && baseTheme.color_mode !== 'dark'
+        const switchedToLight =
+          args.color_mode === 'light' && baseTheme.color_mode === 'dark'
+
         const pickColor = (argVal: unknown, fallback: string) =>
           typeof argVal === 'string' && HEX_RE.test(argVal.trim())
             ? argVal.trim()
@@ -505,12 +589,57 @@ export async function executeAgentToolCall(
         const primary = pickColor(args.primary_color, baseColors.primary || '#0F766E')
         const secondary = pickColor(args.secondary_color, baseColors.secondary || '#14B8A6')
         const accent = pickColor(args.accent_color, baseColors.accent || '#D97706')
-        const background = pickColor(args.background_color, baseColors.background || '#FAFAFA')
-        const surface = pickColor(args.surface_color, baseColors.surface || '#FFFFFF')
-        const radius =
+        const background = pickColor(
+          args.background_color,
+          switchedToDark
+            ? '#09090B'
+            : switchedToLight
+              ? '#FAFAFA'
+              : baseColors.background || (colorMode === 'dark' ? '#09090B' : '#FAFAFA'),
+        )
+        const surface = pickColor(
+          args.surface_color,
+          switchedToDark
+            ? '#18181B'
+            : switchedToLight
+              ? '#FFFFFF'
+              : baseColors.surface || (colorMode === 'dark' ? '#18181B' : '#FFFFFF'),
+        )
+
+        const fallbackPreset: BorderRadiusPreset =
+          baseTheme.border_radius === 'sharp' ||
+          baseTheme.border_radius === 'rounded' ||
+          baseTheme.border_radius === 'pill'
+            ? baseTheme.border_radius
+            : pxToRadiusPreset(
+                typeof baseTheme.radius === 'number'
+                  ? baseTheme.radius
+                  : typeof baseTheme.border_radius === 'number'
+                    ? baseTheme.border_radius
+                    : 12,
+              )
+        const radiusPreset =
+          args.border_radius !== undefined
+            ? parseRadiusPreset(args.border_radius, fallbackPreset)
+            : fallbackPreset
+        const radiusPx =
           typeof args.border_radius === 'number'
-            ? Math.max(0, Math.min(20, args.border_radius))
-            : (baseTheme.border_radius ?? 10)
+            ? Math.max(0, Math.min(24, args.border_radius))
+            : radiusPresetToPx(radiusPreset)
+
+        const cardStyle = parseCardStyle(
+          args.card_style,
+          baseTheme.card_style ?? 'outlined',
+        )
+        const headerStyle = parseHeaderStyle(
+          args.header_style,
+          baseTheme.header_style ?? 'standard',
+        )
+        const navStyle = parseNavStyle(args.nav_style, baseTheme.nav_style ?? 'docked')
+        const floatingAction =
+          args.floating_action !== undefined
+            ? parseFloatingAction(args.floating_action)
+            : baseTheme.floating_action
 
         const nextTheme: ThemeJson = {
           ...baseTheme,
@@ -522,8 +651,13 @@ export async function executeAgentToolCall(
             typeof args.font_family === 'string' && args.font_family.trim()
               ? args.font_family.trim()
               : (baseTheme.font_family ?? 'IBM Plex Sans Arabic'),
-          border_radius: radius,
-          radius,
+          color_mode: colorMode,
+          border_radius: radiusPreset,
+          radius: radiusPx,
+          card_style: cardStyle,
+          header_style: headerStyle,
+          nav_style: navStyle,
+          floating_action: floatingAction,
           primary,
           secondary,
           accent,
@@ -548,6 +682,8 @@ export async function executeAgentToolCall(
             accent,
             background,
             surface,
+            text_primary: colorMode === 'dark' ? '#FAFAFA' : '#09090B',
+            text_secondary: colorMode === 'dark' ? '#A1A1AA' : '#71717A',
           },
         }
 

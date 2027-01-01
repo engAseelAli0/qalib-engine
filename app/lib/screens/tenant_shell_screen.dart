@@ -8,8 +8,9 @@ import '../sdui/sdui_renderer.dart';
 import '../state/tenant_session_controller.dart';
 import '../theme/dynamic_theme.dart';
 
-/// Main shell rendering the active tenant's AppBar, slim offline banner,
-/// AnimatedSwitcher SDUI screen body, and minimal flat hairline bottom bar.
+/// Main shell rendering the active tenant's AppBar (standard / transparent /
+/// centered), slim offline banner, AnimatedSwitcher SDUI screen body,
+/// navigation (docked / floating / drawer), and optional floating action button.
 class TenantShellScreen extends StatelessWidget {
   const TenantShellScreen({
     super.key,
@@ -29,10 +30,8 @@ class TenantShellScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final tokens = QalibThemeTokens.of(context);
 
-    final selectedTabIndex = tabs.indexWhere(
-      (t) =>
-          t.routeKey == (currentScreen?.routeKey ?? controller.currentRouteKey),
-    );
+    final activeRoute = currentScreen?.routeKey ?? controller.currentRouteKey;
+    final selectedTabIndex = tabs.indexWhere((t) => t.routeKey == activeRoute);
 
     final actionHandler = SduiActionHandler(
       onNavigate: controller.navigateToRoute,
@@ -40,15 +39,52 @@ class TenantShellScreen extends StatelessWidget {
 
     final payload = SduiScreenPayload.fromJson(currentScreen?.publishedJson);
 
+    final isCenteredHeader = tokens.headerStyle == QalibHeaderStyle.centered;
+    final isDrawerNav = tokens.navStyle == QalibNavStyle.drawer;
+    final isFloatingNav = tokens.navStyle == QalibNavStyle.floating;
+    final showBottomNav = !isDrawerNav && tabs.length >= 2;
+
+    final drawerItems = tabs.isNotEmpty
+        ? tabs
+        : bundle.screens
+            .map(
+              (s) => TenantNavTab(
+                routeKey: s.routeKey,
+                label: s.title,
+                icon: 'home_rounded',
+              ),
+            )
+            .toList();
+
     return Scaffold(
+      drawer: isDrawerNav
+          ? _TenantNavDrawer(
+              appTitle: config.appTitle,
+              logoUrl: config.logoUrl,
+              items: drawerItems,
+              activeRoute: activeRoute,
+              onSelect: (routeKey) {
+                Navigator.of(context).pop();
+                controller.navigateToRoute(routeKey);
+              },
+              onSwitchTenant: () {
+                Navigator.of(context).pop();
+                controller.openTenantSelector();
+              },
+            )
+          : null,
       appBar: AppBar(
+        centerTitle: isCenteredHeader,
         title: Row(
+          mainAxisSize: isCenteredHeader ? MainAxisSize.min : MainAxisSize.max,
           children: <Widget>[
             _TenantLogo(logoUrl: config.logoUrl, title: config.appTitle),
             const SizedBox(width: 10),
-            Expanded(
+            Flexible(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: isCenteredHeader
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
@@ -226,15 +262,308 @@ class TenantShellScreen extends StatelessWidget {
           ),
         ],
       ),
-      bottomNavigationBar: tabs.length >= 2
-          ? _MinimalBottomBar(
-              tabs: tabs,
-              selectedIndex: selectedTabIndex >= 0 ? selectedTabIndex : 0,
-              onSelected: (index) {
-                controller.navigateToRoute(tabs[index].routeKey);
-              },
+      floatingActionButton: tokens.floatingAction.isEnabled
+          ? _TenantFloatingActionButton(
+              config: tokens.floatingAction,
+              actionHandler: actionHandler,
             )
           : null,
+      bottomNavigationBar: showBottomNav
+          ? (isFloatingNav
+              ? _FloatingBottomBar(
+                  tabs: tabs,
+                  selectedIndex: selectedTabIndex >= 0 ? selectedTabIndex : 0,
+                  onSelected: (index) {
+                    controller.navigateToRoute(tabs[index].routeKey);
+                  },
+                )
+              : _MinimalBottomBar(
+                  tabs: tabs,
+                  selectedIndex: selectedTabIndex >= 0 ? selectedTabIndex : 0,
+                  onSelected: (index) {
+                    controller.navigateToRoute(tabs[index].routeKey);
+                  },
+                ))
+          : null,
+    );
+  }
+}
+
+class _TenantFloatingActionButton extends StatelessWidget {
+  const _TenantFloatingActionButton({
+    required this.config,
+    required this.actionHandler,
+  });
+
+  final QalibFloatingActionConfig config;
+  final SduiActionHandler actionHandler;
+
+  void _trigger(BuildContext context) {
+    final target = config.target ?? '';
+    final action = switch (config.type) {
+      QalibFloatingActionType.whatsapp => 'whatsapp:$target',
+      QalibFloatingActionType.call => 'tel:$target',
+      QalibFloatingActionType.navigate =>
+        target.startsWith('navigate:') ? target : 'navigate:$target',
+      QalibFloatingActionType.none => '',
+    };
+    if (action.isNotEmpty) {
+      actionHandler.handle(context, action);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = QalibThemeTokens.of(context);
+    final bgColor = config.type == QalibFloatingActionType.whatsapp
+        ? const Color(0xFF15803D)
+        : theme.colorScheme.primary;
+    final icon = switch (config.type) {
+      QalibFloatingActionType.whatsapp => Icons.chat_outlined,
+      QalibFloatingActionType.call => Icons.call_outlined,
+      QalibFloatingActionType.navigate => Icons.explore_outlined,
+      QalibFloatingActionType.none => Icons.add,
+    };
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(tokens.radius.clamp(8.0, 22.0)),
+    );
+
+    if (config.label != null && config.label!.isNotEmpty) {
+      return FloatingActionButton.extended(
+        onPressed: () => _trigger(context),
+        backgroundColor: bgColor,
+        foregroundColor: Colors.white,
+        elevation: 2,
+        shape: shape,
+        icon: Icon(icon, size: 18),
+        label: Text(
+          config.label!,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
+    return FloatingActionButton(
+      onPressed: () => _trigger(context),
+      backgroundColor: bgColor,
+      foregroundColor: Colors.white,
+      elevation: 2,
+      shape: shape,
+      child: Icon(icon, size: 22),
+    );
+  }
+}
+
+class _FloatingBottomBar extends StatelessWidget {
+  const _FloatingBottomBar({
+    required this.tabs,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<TenantNavTab> tabs;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = QalibThemeTokens.of(context);
+    final isDark = tokens.colorMode == QalibColorMode.dark;
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Container(
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(tokens.radius.clamp(10.0, 24.0)),
+            border: Border.all(color: tokens.border, width: 1),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
+                blurRadius: 16,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            children: List<Widget>.generate(tabs.length, (index) {
+              final tab = tabs[index];
+              final isSelected = index == selectedIndex;
+              final activeColor = theme.colorScheme.primary;
+              final inactiveColor = tokens.textSecondary;
+
+              return Expanded(
+                child: InkWell(
+                  borderRadius:
+                      BorderRadius.circular((tokens.radius - 4).clamp(6.0, 20.0)),
+                  onTap: () => onSelected(index),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? activeColor.withValues(alpha: 0.12)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(
+                        (tokens.radius - 4).clamp(6.0, 20.0),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Icon(
+                          mapSduiIcon(tab.icon),
+                          size: 19,
+                          color: isSelected ? activeColor : inactiveColor,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          tab.label.isNotEmpty ? tab.label : tab.routeKey,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: 10,
+                            color: isSelected ? activeColor : inactiveColor,
+                            fontWeight:
+                                isSelected ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TenantNavDrawer extends StatelessWidget {
+  const _TenantNavDrawer({
+    required this.appTitle,
+    required this.logoUrl,
+    required this.items,
+    required this.activeRoute,
+    required this.onSelect,
+    required this.onSwitchTenant,
+  });
+
+  final String appTitle;
+  final String? logoUrl;
+  final List<TenantNavTab> items;
+  final String activeRoute;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onSwitchTenant;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = QalibThemeTokens.of(context);
+
+    return Drawer(
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(),
+      child: SafeArea(
+        child: Column(
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: tokens.border, width: 1),
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  _TenantLogo(logoUrl: logoUrl, title: appTitle),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      appTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.all(12),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 4),
+                itemBuilder: (context, index) {
+                  final tab = items[index];
+                  final isSelected = tab.routeKey == activeRoute;
+                  return ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        tokens.radius.clamp(6.0, 12.0),
+                      ),
+                    ),
+                    selected: isSelected,
+                    selectedTileColor:
+                        theme.colorScheme.primary.withValues(alpha: 0.12),
+                    leading: Icon(
+                      mapSduiIcon(tab.icon),
+                      size: 20,
+                      color: isSelected
+                          ? theme.colorScheme.primary
+                          : tokens.textSecondary,
+                    ),
+                    title: Text(
+                      tab.label.isNotEmpty ? tab.label : tab.routeKey,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: isSelected
+                            ? theme.colorScheme.primary
+                            : tokens.textPrimary,
+                      ),
+                    ),
+                    onTap: () => onSelect(tab.routeKey),
+                  );
+                },
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: tokens.border, width: 1),
+                ),
+              ),
+              child: ListTile(
+                dense: true,
+                leading: Icon(
+                  Icons.swap_horiz_outlined,
+                  size: 20,
+                  color: tokens.textSecondary,
+                ),
+                title: Text(
+                  'تبديل التطبيق',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: tokens.textPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                onTap: onSwitchTenant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

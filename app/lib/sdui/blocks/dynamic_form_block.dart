@@ -4,8 +4,10 @@ import '../../theme/dynamic_theme.dart';
 import '../sdui_models.dart';
 import '../sdui_renderer.dart';
 
-/// Renders the `dynamic_form` SDUI block with crisp labels above inputs,
-/// hairline-bordered surface, and clean submission feedback.
+/// Renders the `form` / `dynamic_form` SDUI block supporting 3 variants:
+/// - `outlined` (default): crisp bordered inputs.
+/// - `filled`: soft tinted input fill without heavy borders.
+/// - `compact`: tighter vertical spacing & padding.
 class DynamicFormBlock extends StatefulWidget {
   const DynamicFormBlock({
     super.key,
@@ -161,6 +163,13 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
     final theme = Theme.of(context);
     final tokens = QalibThemeTokens.of(context);
 
+    final variant = widget.block
+        .stringProp('variant', fallback: 'outlined')
+        .trim()
+        .toLowerCase();
+    final isCompact = variant == 'compact';
+    final isFilled = variant == 'filled';
+
     final title = widget.block.stringProp('title').trim();
     final submitLabel = widget.block.stringProp(
       'submit_label',
@@ -169,14 +178,10 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
 
     if (_fields.isEmpty) return const SizedBox.shrink();
 
-    return Material(
-      color: theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(tokens.radius),
-        side: BorderSide(color: tokens.border, width: 1),
-      ),
+    return Container(
+      decoration: tokens.cardDecoration(context),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(isCompact ? 12 : 16),
         child: Form(
           key: _formKey,
           child: Column(
@@ -190,11 +195,17 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: isCompact ? 10 : 16),
               ],
               for (var i = 0; i < _fields.length; i++) ...[
-                _buildField(context, _fields[i]),
-                if (i < _fields.length - 1) const SizedBox(height: 14),
+                _buildField(
+                  context,
+                  _fields[i],
+                  isFilled: isFilled,
+                  isCompact: isCompact,
+                ),
+                if (i < _fields.length - 1)
+                  SizedBox(height: isCompact ? 9 : 14),
               ],
               AnimatedSize(
                 duration: const Duration(milliseconds: 180),
@@ -276,7 +287,7 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
                   ],
                 ),
               ),
-              const SizedBox(height: 18),
+              SizedBox(height: isCompact ? 12 : 18),
               ElevatedButton(
                 onPressed: _submitting ? null : _handleSubmit,
                 child: _submitting
@@ -297,7 +308,61 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
     );
   }
 
-  Widget _buildField(BuildContext context, SduiFormField field) {
+  InputDecoration _fieldDecoration(
+    BuildContext context, {
+    String? hintText,
+    Widget? suffixIcon,
+    required bool isFilled,
+    required bool isCompact,
+  }) {
+    final theme = Theme.of(context);
+    final tokens = QalibThemeTokens.of(context);
+    final isDark = tokens.colorMode == QalibColorMode.dark;
+    final radius = BorderRadius.circular(tokens.radius.clamp(4.0, 16.0));
+    final contentPadding = isCompact
+        ? const EdgeInsets.symmetric(horizontal: 10, vertical: 9)
+        : const EdgeInsets.symmetric(horizontal: 12, vertical: 13);
+
+    if (isFilled) {
+      final fillColor = isDark
+          ? Colors.white.withValues(alpha: 0.06)
+          : const Color(0xFF09090B).withValues(alpha: 0.045);
+      return InputDecoration(
+        hintText: hintText,
+        suffixIcon: suffixIcon,
+        filled: true,
+        fillColor: fillColor,
+        isDense: true,
+        contentPadding: contentPadding,
+        border: OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
+        ),
+      );
+    }
+
+    return InputDecoration(
+      hintText: hintText,
+      suffixIcon: suffixIcon,
+      isDense: true,
+      contentPadding: contentPadding,
+    );
+  }
+
+  Widget _buildField(
+    BuildContext context,
+    SduiFormField field, {
+    required bool isFilled,
+    required bool isCompact,
+  }) {
     final theme = Theme.of(context);
     final tokens = QalibThemeTokens.of(context);
     final labelText = field.required ? '${field.label} *' : field.label;
@@ -305,6 +370,7 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
     if (field.type == 'checkbox') {
       return CheckboxListTile(
         contentPadding: EdgeInsets.zero,
+        dense: isCompact,
         controlAffinity: ListTileControlAffinity.leading,
         title: Text(
           labelText,
@@ -328,8 +394,11 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
           'select_${field.name}_${_selectValues[field.name]}',
         ),
         initialValue: _selectValues[field.name],
-        decoration: InputDecoration(
+        decoration: _fieldDecoration(
+          context,
           hintText: field.placeholder.isNotEmpty ? field.placeholder : 'اختر...',
+          isFilled: isFilled,
+          isCompact: isCompact,
         ),
         items: field.options
             .map(
@@ -368,8 +437,9 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
         readOnly: isDate,
         onTap: isDate ? () => _pickDate(field) : null,
         keyboardType: keyboardType,
-        maxLines: isTextarea ? 3 : 1,
-        decoration: InputDecoration(
+        maxLines: isTextarea ? (isCompact ? 2 : 3) : 1,
+        decoration: _fieldDecoration(
+          context,
           hintText: field.placeholder.isNotEmpty ? field.placeholder : null,
           suffixIcon: isDate
               ? Icon(
@@ -378,6 +448,8 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
                   color: tokens.textSecondary,
                 )
               : null,
+          isFilled: isFilled,
+          isCompact: isCompact,
         ),
         validator: (value) {
           final text = value?.trim() ?? '';
@@ -405,7 +477,7 @@ class _DynamicFormBlockState extends State<DynamicFormBlock> {
             fontWeight: FontWeight.w500,
           ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: isCompact ? 4 : 6),
         input,
       ],
     );

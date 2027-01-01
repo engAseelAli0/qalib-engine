@@ -172,6 +172,43 @@ void main() {
       expect(theme.radius, 10.0);
       expect(theme.textDirection, TextDirection.ltr);
     });
+
+    test('parses Design Tokens (dark mode, radius presets, card/header/nav styles, FAB)', () {
+      final dark = DynamicThemeConfig.fromJson(<String, dynamic>{
+        'font_family': 'Almarai',
+        'color_mode': 'dark',
+        'border_radius': 'pill',
+        'card_style': 'elevated',
+        'header_style': 'centered',
+        'nav_style': 'floating',
+        'floating_action': <String, dynamic>{
+          'type': 'whatsapp',
+          'target': '+967770000000',
+          'label': 'واتساب',
+        },
+      });
+
+      expect(dark.fontFamily, 'Almarai');
+      expect(dark.colorMode, QalibColorMode.dark);
+      expect(dark.radius, 22.0);
+      expect(dark.cardStyle, QalibCardStyle.elevated);
+      expect(dark.headerStyle, QalibHeaderStyle.centered);
+      expect(dark.navStyle, QalibNavStyle.floating);
+      expect(dark.floatingAction.type, QalibFloatingActionType.whatsapp);
+      expect(dark.floatingAction.label, 'واتساب');
+      expect(dark.background, const Color(0xFF09090B));
+
+      final sharp = DynamicThemeConfig.fromJson(<String, dynamic>{
+        'border_radius': 'sharp',
+        'card_style': 'flat',
+        'header_style': 'transparent',
+        'nav_style': 'drawer',
+      });
+      expect(sharp.radius, 4.0);
+      expect(sharp.cardStyle, QalibCardStyle.flat);
+      expect(sharp.headerStyle, QalibHeaderStyle.transparent);
+      expect(sharp.navStyle, QalibNavStyle.drawer);
+    });
   });
 
   group('LocalCacheService', () {

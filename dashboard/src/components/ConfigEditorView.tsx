@@ -8,11 +8,24 @@ import {
   ArrowDown,
   RotateCcw,
 } from 'lucide-react'
-import { FONT_OPTIONS, ICON_OPTIONS, normalizeTheme } from '../lib/sduiTemplates'
+import {
+  DESIGN_PRESETS,
+  FONT_OPTIONS,
+  ICON_OPTIONS,
+  normalizeTheme,
+  radiusPresetToPx,
+  type DesignPresetDefinition,
+} from '../lib/sduiTemplates'
 import type {
+  BorderRadiusPreset,
+  CardStyle,
+  ColorMode,
   FeatureFlags,
+  FloatingActionType,
+  HeaderStyle,
   NavigationJson,
   NavigationTab,
+  NavStyle,
   ScreenRecord,
   Tenant,
   TenantConfig,
@@ -45,7 +58,14 @@ interface ConfigDraftState {
   background: string
   surface: string
   fontFamily: string
-  radius: number
+  colorMode: ColorMode
+  radiusPreset: BorderRadiusPreset
+  cardStyle: CardStyle
+  headerStyle: HeaderStyle
+  navStyle: NavStyle
+  fabType: FloatingActionType
+  fabTarget: string
+  fabLabel: string
   contactPhone: string
   contactWhatsapp: string
   contactAddress: string
@@ -82,7 +102,14 @@ function buildDraftFromConfig(
     background: theme.background,
     surface: theme.surface,
     fontFamily: theme.fontFamily,
-    radius: theme.radius,
+    colorMode: theme.colorMode,
+    radiusPreset: theme.radiusPreset,
+    cardStyle: theme.cardStyle,
+    headerStyle: theme.headerStyle,
+    navStyle: theme.navStyle,
+    fabType: theme.floatingAction.type,
+    fabTarget: theme.floatingAction.target ?? '',
+    fabLabel: theme.floatingAction.label ?? '',
     contactPhone: String(rawTheme.contact_phone ?? ''),
     contactWhatsapp: String(rawTheme.contact_whatsapp ?? ''),
     contactAddress: String(rawTheme.contact_address ?? ''),
@@ -126,6 +153,40 @@ export function ConfigEditorView({
     onDirtyChange?.(isDirty)
   }, [isDirty, onDirtyChange])
 
+  function applyPreset(preset: DesignPresetDefinition) {
+    const t = preset.tokens
+    setDraft((prev) => ({
+      ...prev,
+      fontFamily: t.fontFamily,
+      colorMode: t.colorMode,
+      radiusPreset: t.radiusPreset,
+      cardStyle: t.cardStyle,
+      headerStyle: t.headerStyle,
+      navStyle: t.navStyle,
+      primary: t.primary,
+      secondary: t.secondary,
+      accent: t.accent,
+      background: t.background,
+      surface: t.surface,
+      fabType: t.floatingAction.type,
+      fabTarget: t.floatingAction.target ?? prev.fabTarget,
+      fabLabel: t.floatingAction.label ?? '',
+    }))
+  }
+
+  function handleColorModeSwitch(nextMode: ColorMode) {
+    setDraft((prev) => {
+      if (prev.colorMode === nextMode) return prev
+      const isDark = nextMode === 'dark'
+      return {
+        ...prev,
+        colorMode: nextMode,
+        background: isDark ? '#09090B' : '#FAFAFA',
+        surface: isDark ? '#18181B' : '#FFFFFF',
+      }
+    })
+  }
+
   async function handleSave() {
     if (saving) return
     setSaving(true)
@@ -136,14 +197,24 @@ export function ConfigEditorView({
         background: draft.background,
         surface: draft.surface,
       }
+      const radiusPx = radiusPresetToPx(draft.radiusPreset)
 
       const themeJson: ThemeJson = {
         ...existingTheme,
         direction: existingTheme.direction ?? 'rtl',
         locale: existingTheme.locale ?? 'ar',
         font_family: draft.fontFamily,
-        border_radius: draft.radius,
-        radius: draft.radius,
+        color_mode: draft.colorMode,
+        border_radius: draft.radiusPreset,
+        radius: radiusPx,
+        card_style: draft.cardStyle,
+        header_style: draft.headerStyle,
+        nav_style: draft.navStyle,
+        floating_action: {
+          type: draft.fabType,
+          target: draft.fabTarget.trim() || undefined,
+          label: draft.fabLabel.trim() || undefined,
+        },
         primary: draft.primary,
         secondary: draft.secondary,
         accent: draft.accent,
@@ -159,12 +230,14 @@ export function ConfigEditorView({
           accent: draft.accent,
           background: draft.background,
           surface: draft.surface,
+          text_primary: draft.colorMode === 'dark' ? '#FAFAFA' : '#09090B',
+          text_secondary: draft.colorMode === 'dark' ? '#A1A1AA' : '#71717A',
         },
       }
 
       const navigationJson: NavigationJson = {
         ...(config?.navigation_json ?? {}),
-        type: 'bottom_tabs',
+        type: draft.navStyle === 'drawer' ? 'drawer' : 'bottom_tabs',
         initial_route:
           draft.initialRoute.trim() || draft.tabs[0]?.route_key || 'home',
         tabs: draft.tabs.map((t) => ({
@@ -334,15 +407,54 @@ export function ConfigEditorView({
           </div>
         </div>
 
-        {/* Colors, Font & Radius */}
+        {/* Design Presets & Design Tokens */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 p-5">
           <div className="md:col-span-4">
-            <h2 className="text-sm font-semibold text-zinc-950">الألوان والخط والحواف</h2>
+            <h2 className="text-sm font-semibold text-zinc-950">
+              الهوية ونمط التصميم (Design Tokens)
+            </h2>
             <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
-              الهوية البصرية الكاملة لتطبيق الجوال.
+              اختر قالباً تصميمياً جاهزاً بنقرة واحدة أو خصّص الخط والوضع اللوني والبطاقات والتنقل والزر العائم.
             </p>
           </div>
-          <div className="md:col-span-8 space-y-4">
+          <div className="md:col-span-8 space-y-5">
+            {/* One-click Design Presets */}
+            <div>
+              <span className="block text-xs font-medium text-zinc-700 mb-2">
+                قوالب تصميم جاهزة (Presets)
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {DESIGN_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className="text-start rounded-md border border-zinc-200 bg-zinc-50/60 p-2.5 hover:border-teal-700/50 hover:bg-teal-50/30 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-zinc-900">
+                        {preset.name}
+                      </span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        <span
+                          className="h-3 w-3 rounded-full border border-zinc-300"
+                          style={{ backgroundColor: preset.tokens.primary }}
+                        />
+                        <span
+                          className="h-3 w-3 rounded-full border border-zinc-300"
+                          style={{ backgroundColor: preset.tokens.background }}
+                        />
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-zinc-500 mt-1">
+                      {preset.subtitle}
+                    </p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Colors & Font */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <ColorField label="الأساسي (primary)" value={draft.primary} onChange={(v) => setDraft({ ...draft, primary: v })} />
               <ColorField label="الثانوي (secondary)" value={draft.secondary} onChange={(v) => setDraft({ ...draft, secondary: v })} />
@@ -367,26 +479,179 @@ export function ConfigEditorView({
               </div>
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="cfg-radius" className="text-xs font-medium text-zinc-700">
+            {/* Structural Tokens Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  وضع الألوان (color_mode)
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 p-1">
+                  <button
+                    type="button"
+                    onClick={() => handleColorModeSwitch('light')}
+                    className={`rounded py-1.5 text-xs font-medium cursor-pointer ${
+                      draft.colorMode === 'light'
+                        ? 'bg-white text-zinc-950 shadow-2xs'
+                        : 'text-zinc-600'
+                    }`}
+                  >
+                    فاتح (Light)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleColorModeSwitch('dark')}
+                    className={`rounded py-1.5 text-xs font-medium cursor-pointer ${
+                      draft.colorMode === 'dark'
+                        ? 'bg-zinc-900 text-white'
+                        : 'text-zinc-600'
+                    }`}
+                  >
+                    داكن (Dark)
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
                   استدارة الحواف (border_radius)
                 </label>
-                <span className="font-mono text-xs tabular-nums text-zinc-600">
-                  {draft.radius}px
-                </span>
+                <div className="grid grid-cols-3 gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 p-1">
+                  {(
+                    [
+                      { id: 'sharp', label: 'حاد 4px' },
+                      { id: 'rounded', label: 'ناعم 12px' },
+                      { id: 'pill', label: 'دائري 22px' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, radiusPreset: opt.id })}
+                      className={`rounded py-1.5 text-[11px] font-medium cursor-pointer ${
+                        draft.radiusPreset === opt.id
+                          ? 'bg-white text-zinc-950 shadow-2xs'
+                          : 'text-zinc-600'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <input
-                id="cfg-radius"
-                type="range"
-                min={0}
-                max={20}
-                step={1}
-                value={draft.radius}
-                onChange={(e) => setDraft({ ...draft, radius: Number(e.target.value) })}
-                className="w-full accent-[#0F766E] cursor-pointer"
-              />
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  نمط البطاقات (card_style)
+                </label>
+                <select
+                  value={draft.cardStyle}
+                  onChange={(e) =>
+                    setDraft({ ...draft, cardStyle: e.target.value as CardStyle })
+                  }
+                  className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900"
+                >
+                  <option value="outlined">إطار رفيع (outlined)</option>
+                  <option value="flat">مسطّح بدون إطار (flat)</option>
+                  <option value="elevated">مرتفع بظل ناعم (elevated)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  نمط الشريط العلوي (header_style)
+                </label>
+                <select
+                  value={draft.headerStyle}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      headerStyle: e.target.value as HeaderStyle,
+                    })
+                  }
+                  className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900"
+                >
+                  <option value="standard">قياسي ثابت (standard)</option>
+                  <option value="centered">شعار واسم بالمنتصف (centered)</option>
+                  <option value="transparent">شفاف فوق المحتوى (transparent)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  نمط التنقل (nav_style)
+                </label>
+                <select
+                  value={draft.navStyle}
+                  onChange={(e) =>
+                    setDraft({ ...draft, navStyle: e.target.value as NavStyle })
+                  }
+                  className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900"
+                >
+                  <option value="docked">شريط سفلي ثابت (docked)</option>
+                  <option value="floating">شريط سفلي عائم (floating)</option>
+                  <option value="drawer">قائمة جانبية بدون شريط سفلي (drawer)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 mb-1.5">
+                  الزر العائم (floating_action)
+                </label>
+                <select
+                  value={draft.fabType}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      fabType: e.target.value as FloatingActionType,
+                    })
+                  }
+                  className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs text-zinc-900"
+                >
+                  <option value="none">بدون زر عائم (none)</option>
+                  <option value="whatsapp">واتساب مباشر (whatsapp)</option>
+                  <option value="call">اتصال هاتفي (call)</option>
+                  <option value="navigate">الانتقال لشاشة (navigate)</option>
+                </select>
+              </div>
             </div>
+
+            {draft.fabType !== 'none' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-md border border-zinc-200 bg-zinc-50/60 p-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    {draft.fabType === 'navigate'
+                      ? 'مسار الشاشة (مثل /booking)'
+                      : 'رقم الهاتف أو واتساب'}
+                  </label>
+                  <input
+                    type="text"
+                    dir="ltr"
+                    value={draft.fabTarget}
+                    onChange={(e) =>
+                      setDraft({ ...draft, fabTarget: e.target.value })
+                    }
+                    placeholder={
+                      draft.fabType === 'navigate' ? '/booking' : '+967770000000'
+                    }
+                    className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-mono text-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600 mb-1">
+                    نص الزر العائم (اختياري)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.fabLabel}
+                    onChange={(e) =>
+                      setDraft({ ...draft, fabLabel: e.target.value })
+                    }
+                    placeholder="مثال: تواصل الآن"
+                    className="w-full rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
