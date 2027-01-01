@@ -589,4 +589,70 @@ void main() {
     );
     expect(find.text('نموذج مملوء'), findsOneWidget);
   });
+
+  testWidgets('QalibApp White-Label locked mode skips selector and hides switch-tenant UI',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+
+    const tenant = Tenant(
+      id: '11111111-1111-4111-8111-111111111111',
+      slug: 'clinic-noor',
+      name: 'عيادة النور',
+      status: 'active',
+    );
+    const config = TenantConfig(
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      appTitle: 'عيادة النور المستقلة',
+      themeJson: <String, dynamic>{'primary': '#0F766E', 'direction': 'rtl'},
+      navigationJson: <String, dynamic>{'initial_route': 'home'},
+      featureFlags: <String, dynamic>{'maintenance_mode': false},
+    );
+    const screen = ScreenModel(
+      id: 'screen-home',
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      routeKey: 'home',
+      title: 'الرئيسية',
+      isPublished: true,
+      publishedJson: <String, dynamic>{
+        'blocks': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'b1',
+            'type': 'text_block',
+            'props': <String, dynamic>{'title': 'مرحباً بكم في تطبيق العيادة'},
+          },
+        ],
+      },
+    );
+
+    final repo = _FakeSduiRepository(
+      bundles: <String, TenantBundle>{
+        'clinic-noor': const TenantBundle(
+          tenant: tenant,
+          config: config,
+          screens: <ScreenModel>[screen],
+        ),
+      },
+    );
+
+    final controller = TenantSessionController(
+      repository: repo,
+      cache: LocalCacheService(),
+      lockedTenantSlug: 'clinic-noor',
+      customAppName: 'عيادة النور',
+    );
+
+    await tester.pumpWidget(QalibApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('عيادة النور المستقلة'), findsOneWidget);
+    expect(find.text('مرحباً بكم في تطبيق العيادة'), findsOneWidget);
+    // Switch-tenant button must be completely hidden in White-Label builds
+    expect(find.byTooltip('تبديل التطبيق'), findsNothing);
+    expect(find.textContaining('qalib-engine'), findsNothing);
+
+    // Trying to open tenant selector must be a no-op
+    controller.openTenantSelector();
+    await tester.pumpAndSettle();
+    expect(controller.showTenantSelector, isFalse);
+  });
 }

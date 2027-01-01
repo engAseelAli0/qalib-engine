@@ -56,10 +56,13 @@ class TenantShellScreen extends StatelessWidget {
             )
             .toList();
 
+    final isLocked = controller.isSingleTenantLocked;
+    final displayTitle = controller.effectiveAppTitle;
+
     return Scaffold(
       drawer: isDrawerNav
           ? _TenantNavDrawer(
-              appTitle: config.appTitle,
+              appTitle: displayTitle,
               logoUrl: config.logoUrl,
               items: drawerItems,
               activeRoute: activeRoute,
@@ -67,10 +70,12 @@ class TenantShellScreen extends StatelessWidget {
                 Navigator.of(context).pop();
                 controller.navigateToRoute(routeKey);
               },
-              onSwitchTenant: () {
-                Navigator.of(context).pop();
-                controller.openTenantSelector();
-              },
+              onSwitchTenant: isLocked
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      controller.openTenantSelector();
+                    },
             )
           : null,
       appBar: AppBar(
@@ -78,7 +83,7 @@ class TenantShellScreen extends StatelessWidget {
         title: Row(
           mainAxisSize: isCenteredHeader ? MainAxisSize.min : MainAxisSize.max,
           children: <Widget>[
-            _TenantLogo(logoUrl: config.logoUrl, title: config.appTitle),
+            _TenantLogo(logoUrl: config.logoUrl, title: displayTitle),
             const SizedBox(width: 10),
             Flexible(
               child: Column(
@@ -88,7 +93,7 @@ class TenantShellScreen extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
-                    config.appTitle,
+                    displayTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
@@ -129,7 +134,7 @@ class TenantShellScreen extends StatelessWidget {
           else if (controller.isRealtimeConnected &&
               !controller.isOfflineFallback)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Tooltip(
                 message: 'متصل بالتحديثات المباشرة',
                 child: Container(
@@ -142,15 +147,16 @@ class TenantShellScreen extends StatelessWidget {
                 ),
               ),
             ),
-          IconButton(
-            tooltip: 'تبديل التطبيق',
-            icon: Icon(
-              Icons.swap_horiz_outlined,
-              size: 20,
-              color: tokens.textSecondary,
+          if (!isLocked)
+            IconButton(
+              tooltip: 'تبديل التطبيق',
+              icon: Icon(
+                Icons.swap_horiz_outlined,
+                size: 20,
+                color: tokens.textSecondary,
+              ),
+              onPressed: controller.openTenantSelector,
             ),
-            onPressed: controller.openTenantSelector,
-          ),
         ],
       ),
       body: Column(
@@ -456,7 +462,7 @@ class _TenantNavDrawer extends StatelessWidget {
     required this.items,
     required this.activeRoute,
     required this.onSelect,
-    required this.onSwitchTenant,
+    this.onSwitchTenant,
   });
 
   final String appTitle;
@@ -464,7 +470,7 @@ class _TenantNavDrawer extends StatelessWidget {
   final List<TenantNavTab> items;
   final String activeRoute;
   final ValueChanged<String> onSelect;
-  final VoidCallback onSwitchTenant;
+  final VoidCallback? onSwitchTenant;
 
   @override
   Widget build(BuildContext context) {
@@ -537,30 +543,31 @@ class _TenantNavDrawer extends StatelessWidget {
                 },
               ),
             ),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(color: tokens.border, width: 1),
-                ),
-              ),
-              child: ListTile(
-                dense: true,
-                leading: Icon(
-                  Icons.swap_horiz_outlined,
-                  size: 20,
-                  color: tokens.textSecondary,
-                ),
-                title: Text(
-                  'تبديل التطبيق',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: FontWeight.w500,
+            if (onSwitchTenant != null)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: tokens.border, width: 1),
                   ),
                 ),
-                onTap: onSwitchTenant,
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(
+                    Icons.swap_horiz_outlined,
+                    size: 20,
+                    color: tokens.textSecondary,
+                  ),
+                  title: Text(
+                    'تبديل التطبيق',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  onTap: onSwitchTenant,
+                ),
               ),
-            ),
           ],
         ),
       ),

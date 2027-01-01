@@ -19,11 +19,15 @@ class TenantSessionController extends ChangeNotifier {
     required this.repository,
     required this.cache,
     this.defaultTenantSlug = '',
+    this.lockedTenantSlug = '',
+    this.customAppName = '',
   });
 
   final SduiRepository repository;
   final LocalCacheService cache;
   final String defaultTenantSlug;
+  final String lockedTenantSlug;
+  final String customAppName;
 
   TenantBundle? _activeBundle;
   List<Tenant> _activeTenants = const <Tenant>[];
@@ -41,6 +45,18 @@ class TenantSessionController extends ChangeNotifier {
   Future<void> Function()? _unsubscribeRealtime;
   String? _subscribedTenantId;
 
+  bool get isSingleTenantLocked => lockedTenantSlug.trim().isNotEmpty;
+  String get normalizedLockedSlug => lockedTenantSlug.trim().toLowerCase();
+
+  String get effectiveAppTitle {
+    final configTitle = activeConfig?.appTitle.trim() ?? '';
+    if (configTitle.isNotEmpty) return configTitle;
+    final overrideTitle = customAppName.trim();
+    if (overrideTitle.isNotEmpty) return overrideTitle;
+    if (isSingleTenantLocked) return normalizedLockedSlug;
+    return 'qalib-engine';
+  }
+
   TenantBundle? get activeBundle => _activeBundle;
   Tenant? get activeTenant => _activeBundle?.tenant;
   TenantConfig? get activeConfig => _activeBundle?.config;
@@ -54,7 +70,8 @@ class TenantSessionController extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
   bool get isOfflineFallback => _isOfflineFallback;
   bool get isRealtimeConnected => _isRealtimeConnected;
-  bool get showTenantSelector => _showTenantSelector || _activeBundle == null;
+  bool get showTenantSelector =>
+      !isSingleTenantLocked && (_showTenantSelector || _activeBundle == null);
   String? get errorMessage => _errorMessage;
   String? get errorDetail => _errorDetail;
 
@@ -90,6 +107,24 @@ class TenantSessionController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      if (isSingleTenantLocked) {
+        final slug = normalizedLockedSlug;
+        final cachedBundle = await cache.loadTenantBundle(slug);
+        if (cachedBundle != null) {
+          _applyBundle(cachedBundle, resetRoute: true);
+          _showTenantSelector = false;
+          _isBootstrapping = false;
+          notifyListeners();
+
+          unawaited(refreshActiveTenant(silent: true));
+          _attachRealtime(cachedBundle.tenant.id);
+          return;
+        }
+
+        await selectTenantBySlug(slug, silentErrors: false);
+        return;
+      }
+
       _activeTenants = await cache.loadActiveTenants();
       final lastSlug = await cache.getLastTenantSlug();
       final initialSlug = (lastSlug != null && lastSlug.isNotEmpty)
@@ -128,7 +163,9 @@ class TenantSessionController extends ChangeNotifier {
   }
 
   /// Opens the tenant selector overlay/screen so the user can switch anytime.
+  /// Disabled when the app is compiled in White-Label single-tenant mode.
   void openTenantSelector() {
+    if (isSingleTenantLocked) return;
     _showTenantSelector = true;
     _errorMessage = null;
     _errorDetail = null;

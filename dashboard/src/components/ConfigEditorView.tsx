@@ -32,6 +32,7 @@ import type {
   ThemeJson,
 } from '../types/sdui'
 import { ImageUploader } from './ImageUploader'
+import { WhiteLabelExportSection } from './WhiteLabelExportSection'
 
 interface ConfigEditorViewProps {
   tenant: Tenant
@@ -891,6 +892,13 @@ export function ConfigEditorView({
           </div>
         </div>
       </section>
+
+      <WhiteLabelExportSection
+        tenantSlug={tenant.slug}
+        defaultAppName={draft.appTitle || tenant.name}
+        defaultIconUrl={draft.logoUrl}
+        defaultSplashColor={draft.primary}
+      />
     </div>
   )
 }

@@ -8,6 +8,32 @@ on:
       - "app/**"
       - ".github/workflows/build-apk.yml"
   workflow_dispatch:
+    inputs:
+      tenant_slug:
+        description: "معرّف العميل المقفول داخل التطبيق (اتركه فارغاً للنسخة المشتركة، مثال: clinic-noor)"
+        required: false
+        type: string
+        default: ""
+      app_name:
+        description: "اسم التطبيق الظاهر على شاشة الهاتف (مثال: عيادة النور)"
+        required: false
+        type: string
+        default: ""
+      application_id:
+        description: "معرّف الحزمة الفريد لنظام Android (مثال: com.qalib.clinicnoor)"
+        required: false
+        type: string
+        default: ""
+      icon_url:
+        description: "رابط HTTPS لصورة شعار العميل لتوليد أيقونات التطبيق تلقائياً"
+        required: false
+        type: string
+        default: ""
+      splash_color:
+        description: "لون خلفية شاشة البداية بصيغة Hex (مثال: #0f766e)"
+        required: false
+        type: string
+        default: ""
 
 jobs:
   build-apk:
@@ -19,13 +45,19 @@ jobs:
         working-directory: app
 
     steps:
-      - name: Validate required GitHub Secrets
+      - name: Validate required GitHub Secrets & White-Label inputs
         shell: bash
         working-directory: .
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          WL_TENANT_SLUG: ${{ inputs.tenant_slug }}
+          WL_APP_NAME: ${{ inputs.app_name }}
+          WL_APPLICATION_ID: ${{ inputs.application_id }}
+          WL_ICON_URL: ${{ inputs.icon_url }}
+          WL_SPLASH_COLOR: ${{ inputs.splash_color }}
         run: |
+          set -euo pipefail
           missing=0
           if [ -z "${SUPABASE_URL}" ]; then
             echo "::error::Missing required GitHub Secret: SUPABASE_URL. Add it under Settings -> Secrets and variables -> Actions."
@@ -39,8 +71,160 @@ jobs:
             exit 1
           fi
 
+          # Validate optional tenant_slug
+          if [ -n "${WL_TENANT_SLUG}" ]; then
+            if ! [[ "${WL_TENANT_SLUG}" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
+              echo "::error::Invalid tenant_slug '${WL_TENANT_SLUG}'. Use lowercase letters, numbers, and hyphens only (e.g., clinic-noor)."
+              exit 1
+            fi
+          fi
+
+          # Validate optional Android applicationId
+          if [ -n "${WL_APPLICATION_ID}" ]; then
+            if ! [[ "${WL_APPLICATION_ID}" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]]; then
+              echo "::error::Invalid Android application_id '${WL_APPLICATION_ID}'. Example: com.qalib.clinicnoor"
+              exit 1
+            fi
+          fi
+
+          # Validate optional splash_color
+          if [ -n "${WL_SPLASH_COLOR}" ]; then
+            if ! [[ "${WL_SPLASH_COLOR}" =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+              echo "::error::Invalid splash_color '${WL_SPLASH_COLOR}'. Must be a 6-digit hex color (e.g., #0f766e)."
+              exit 1
+            fi
+          fi
+
+          # Validate optional icon_url
+          if [ -n "${WL_ICON_URL}" ]; then
+            if ! [[ "${WL_ICON_URL}" =~ ^https:// ]]; then
+              echo "::error::Invalid icon_url. Must start with https://"
+              exit 1
+            fi
+          fi
+
+          # Compute output artifact name
+          if [ -n "${WL_TENANT_SLUG}" ]; then
+            echo "ARTIFACT_NAME=qalib-${WL_TENANT_SLUG}-arm64-apk" >> "$GITHUB_ENV"
+          else
+            echo "ARTIFACT_NAME=qalib-shared-arm64-apk" >> "$GITHUB_ENV"
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Apply temporary White-Label Android configuration
+        shell: bash
+        working-directory: .
+        env:
+          WL_APP_NAME: ${{ inputs.app_name }}
+          WL_APPLICATION_ID: ${{ inputs.application_id }}
+          WL_ICON_URL: ${{ inputs.icon_url }}
+          WL_SPLASH_COLOR: ${{ inputs.splash_color }}
+        run: |
+          set -euo pipefail
+
+          # 1. Patch applicationId in build.gradle.kts
+          if [ -n "${WL_APPLICATION_ID}" ]; then
+            python3 - <<'PY'
+          import os, re
+          path = "app/android/app/build.gradle.kts"
+          app_id = os.environ["WL_APPLICATION_ID"].strip()
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+          updated, count = re.subn(
+              r'applicationId\s*=\s*"[^"]+"',
+              f'applicationId = "{app_id}"',
+              content,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Failed to patch applicationId in build.gradle.kts")
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(updated)
+          print(f"Patched applicationId -> {app_id}")
+          PY
+          fi
+
+          # 2. Patch android:label in AndroidManifest.xml
+          if [ -n "${WL_APP_NAME}" ]; then
+            python3 - <<'PY'
+          import os, re
+          from xml.sax.saxutils import escape
+          path = "app/android/app/src/main/AndroidManifest.xml"
+          label = escape(os.environ["WL_APP_NAME"].strip(), {'"': "&quot;"})
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+          updated, count = re.subn(
+              r'android:label="[^"]*"',
+              f'android:label="{label}"',
+              content,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Failed to patch android:label in AndroidManifest.xml")
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(updated)
+          print(f"Patched android:label -> {label}")
+          PY
+          fi
+
+          # 3. Generate launcher icons from icon_url if provided
+          if [ -n "${WL_ICON_URL}" ]; then
+            python3 -m pip install --quiet pillow
+            curl -fsSL --max-time 30 --max-filesize 10485760 "${WL_ICON_URL}" -o /tmp/wl_icon_source
+            python3 - <<'PY'
+          import os
+          from PIL import Image, ImageOps
+
+          img = Image.open("/tmp/wl_icon_source").convert("RGBA")
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          res_root = "app/android/app/src/main/res"
+          for folder, px in sizes.items():
+              out_dir = os.path.join(res_root, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              resized = ImageOps.fit(img, (px, px), method=Image.Resampling.LANCZOS)
+              resized.save(os.path.join(out_dir, "ic_launcher.png"), format="PNG")
+          print("Generated Android launcher icons for all mipmap densities.")
+          PY
+          fi
+
+          # 4. Patch launch_background.xml with splash_color if provided
+          if [ -n "${WL_SPLASH_COLOR}" ]; then
+            python3 - <<'PY'
+          import os
+          color = os.environ["WL_SPLASH_COLOR"].strip()
+          res_root = "app/android/app/src/main/res"
+          values_dir = os.path.join(res_root, "values")
+          os.makedirs(values_dir, exist_ok=True)
+          colors_xml = os.path.join(values_dir, "wl_colors.xml")
+          with open(colors_xml, "w", encoding="utf-8") as f:
+              f.write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  "<resources>\n"
+                  f'    <color name="wl_splash_bg">{color}</color>\n'
+                  "</resources>\n"
+              )
+          launch_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <item android:drawable="@color/wl_splash_bg" />\n'
+              "</layer-list>\n"
+          )
+          for sub in ("drawable", "drawable-v21"):
+              target_dir = os.path.join(res_root, sub)
+              os.makedirs(target_dir, exist_ok=True)
+              with open(os.path.join(target_dir, "launch_background.xml"), "w", encoding="utf-8") as f:
+                  f.write(launch_xml)
+          print(f"Patched splash_color -> {color}")
+          PY
+          fi
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -65,15 +249,20 @@ jobs:
         run: flutter test
 
       - name: Build Android arm64-v8a Release APK
+        env:
+          WL_TENANT_SLUG: ${{ inputs.tenant_slug }}
+          WL_APP_NAME: ${{ inputs.app_name }}
         run: |
           flutter build apk --release --target-platform android-arm64 \
             --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
-            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
+            --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+            --dart-define=TENANT_SLUG="${WL_TENANT_SLUG}" \
+            --dart-define=APP_NAME="${WL_APP_NAME}"
 
       - name: Upload arm64 Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: qalib-engine-arm64-release
+          name: ${{ env.ARTIFACT_NAME }}
           path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14

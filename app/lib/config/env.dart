@@ -1,3 +1,9 @@
+/// Build-time White-Label single-tenant lock (`--dart-define=TENANT_SLUG=...`).
+const String lockedTenantSlug = String.fromEnvironment('TENANT_SLUG');
+
+/// Build-time White-Label custom app name (`--dart-define=APP_NAME=...`).
+const String customAppName = String.fromEnvironment('APP_NAME');
+
 /// Runtime environment configuration passed via `--dart-define`.
 ///
 /// Example:
@@ -5,7 +11,8 @@
 /// flutter run \
 ///   --dart-define=SUPABASE_URL=https://your-project.supabase.co \
 ///   --dart-define=SUPABASE_ANON_KEY=your-anon-key \
-///   --dart-define=DEFAULT_TENANT_SLUG=clinic-noor
+///   --dart-define=TENANT_SLUG=clinic-noor \
+///   --dart-define=APP_NAME="عيادة النور"
 /// ```
 class Env {
   static const String _rawSupabaseUrl = String.fromEnvironment(
@@ -33,6 +40,15 @@ class Env {
   static String get supabaseAnonKey => _cleanValue(_rawSupabaseAnonKey);
 
   static String get defaultTenantSlug => _cleanValue(_rawDefaultTenantSlug);
+
+  /// Cleaned White-Label tenant slug when built for a single dedicated client.
+  static String get lockedTenant => _cleanValue(lockedTenantSlug).toLowerCase();
+
+  /// Whether this binary is locked to a single White-Label tenant.
+  static bool get isSingleTenantLocked => lockedTenant.isNotEmpty;
+
+  /// Cleaned White-Label app name override (if provided via `--dart-define=APP_NAME`).
+  static String get appName => _cleanValue(customAppName);
 
   static String _cleanValue(String raw) {
     var value = raw.trim();

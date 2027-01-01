@@ -10,13 +10,13 @@ class MaintenanceScreen extends StatelessWidget {
     required this.appTitle,
     this.message,
     required this.onRetry,
-    required this.onSwitchTenant,
+    this.onSwitchTenant,
   });
 
   final String appTitle;
   final String? message;
   final VoidCallback onRetry;
-  final VoidCallback onSwitchTenant;
+  final VoidCallback? onSwitchTenant;
 
   @override
   Widget build(BuildContext context) {
@@ -85,12 +85,14 @@ class MaintenanceScreen extends StatelessWidget {
                         icon: const Icon(Icons.refresh_outlined, size: 18),
                         label: const Text('إعادة المحاولة'),
                       ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: onSwitchTenant,
-                        icon: const Icon(Icons.swap_horiz_outlined, size: 18),
-                        label: const Text('تبديل التطبيق'),
-                      ),
+                      if (onSwitchTenant != null) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: onSwitchTenant,
+                          icon: const Icon(Icons.swap_horiz_outlined, size: 18),
+                          label: const Text('تبديل التطبيق'),
+                        ),
+                      ],
                     ],
                   ),
                 ),

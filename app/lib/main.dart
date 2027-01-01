@@ -42,6 +42,8 @@ Future<void> main() async {
     repository: repository,
     cache: cache,
     defaultTenantSlug: Env.defaultTenantSlug,
+    lockedTenantSlug: Env.lockedTenant,
+    customAppName: Env.appName,
   );
 
   runApp(QalibApp(controller: controller));
@@ -57,7 +59,7 @@ class QalibBootstrapErrorApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'qalib-engine',
+      title: Env.appName.isNotEmpty ? Env.appName : 'qalib-engine',
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[Locale('ar'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -71,7 +73,7 @@ class QalibBootstrapErrorApp extends StatelessWidget {
   }
 }
 
-/// Main Multi-Tenant SDUI Application widget.
+/// Main Multi-Tenant / White-Label SDUI Application widget.
 class QalibApp extends StatefulWidget {
   const QalibApp({super.key, required this.controller});
 
@@ -103,7 +105,7 @@ class _QalibAppState extends State<QalibApp> {
 
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          title: widget.controller.activeConfig?.appTitle ?? 'qalib-engine',
+          title: widget.controller.effectiveAppTitle,
           locale: themeConfig.locale,
           supportedLocales: const <Locale>[Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -130,6 +132,19 @@ class _QalibAppState extends State<QalibApp> {
       return const QalibScreenSkeleton(key: ValueKey<String>('skeleton'));
     }
 
+    if (controller.isSingleTenantLocked && controller.activeBundle == null) {
+      return _LockedTenantRetryScreen(
+        key: const ValueKey<String>('locked_retry'),
+        appTitle: controller.effectiveAppTitle,
+        errorMessage: controller.errorMessage,
+        isLoading: controller.isSwitchingTenant,
+        onRetry: () => controller.selectTenantBySlug(
+          controller.normalizedLockedSlug,
+          silentErrors: false,
+        ),
+      );
+    }
+
     if (controller.showTenantSelector) {
       return TenantSelectorScreen(
         key: const ValueKey<String>('selector'),
@@ -140,16 +155,108 @@ class _QalibAppState extends State<QalibApp> {
     if (controller.isMaintenanceMode) {
       return MaintenanceScreen(
         key: const ValueKey<String>('maintenance'),
-        appTitle: controller.activeConfig?.appTitle ?? 'qalib-engine',
+        appTitle: controller.effectiveAppTitle,
         message: controller.activeConfig?.maintenanceMessage,
         onRetry: () => controller.refreshActiveTenant(silent: false),
-        onSwitchTenant: controller.openTenantSelector,
+        onSwitchTenant: controller.isSingleTenantLocked
+            ? null
+            : controller.openTenantSelector,
       );
     }
 
     return TenantShellScreen(
       key: ValueKey<String>('shell_${controller.activeTenant?.id ?? ''}'),
       controller: controller,
+    );
+  }
+}
+
+/// Clean White-Label offline/error screen shown when a dedicated client APK
+/// cannot reach the server on first launch (never reveals multi-tenant UI).
+class _LockedTenantRetryScreen extends StatelessWidget {
+  const _LockedTenantRetryScreen({
+    super.key,
+    required this.appTitle,
+    required this.isLoading,
+    required this.onRetry,
+    this.errorMessage,
+  });
+
+  final String appTitle;
+  final String? errorMessage;
+  final bool isLoading;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = QalibThemeTokens.of(context);
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: tokens.cardDecoration(context),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Center(
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: theme.scaffoldBackgroundColor,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: tokens.border, width: 1),
+                        ),
+                        child: Icon(
+                          Icons.wifi_off_outlined,
+                          size: 22,
+                          color: tokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      appTitle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      errorMessage ??
+                          'تعذر تحميل بيانات التطبيق حالياً. تحقق من اتصال الإنترنت ثم أعد المحاولة.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: isLoading ? null : onRetry,
+                      icon: isLoading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.refresh_outlined, size: 18),
+                      label: Text(isLoading ? 'جاري التحميل...' : 'إعادة المحاولة'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
