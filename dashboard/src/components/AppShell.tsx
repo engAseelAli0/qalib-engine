@@ -11,6 +11,7 @@ import {
   Menu,
   X,
   ChevronDown,
+  Sparkles,
 } from 'lucide-react'
 import type { DashboardSection, Tenant } from '../types/sdui'
 
@@ -23,6 +24,7 @@ interface AppShellProps {
   onSelectSection: (section: DashboardSection) => void
   onSelectTenant: (tenantId: string) => void
   onOpenCreateTenant: () => void
+  onOpenAiSettings: () => void
   onLogout: () => void
   children: ReactNode
 }
@@ -48,6 +50,7 @@ export function AppShell({
   onSelectSection,
   onSelectTenant,
   onOpenCreateTenant,
+  onOpenAiSettings,
   onLogout,
   children,
 }: AppShellProps) {
@@ -144,8 +147,20 @@ export function AppShell({
         })}
       </nav>
 
-      <div className="border-t border-zinc-200 p-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="border-t border-zinc-200 p-2.5 space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileNavOpen(false)
+            onOpenAiSettings()
+          }}
+          className="w-full flex items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50/70 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 transition-colors cursor-pointer"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-teal-700 shrink-0" strokeWidth={1.75} />
+          <span>إعدادات الذكاء الاصطناعي</span>
+        </button>
+
+        <div className="flex items-center justify-between gap-2 px-0.5">
           <div className="min-w-0">
             <p className="truncate text-xs font-medium text-zinc-800 font-mono" dir="ltr">
               {userEmail}

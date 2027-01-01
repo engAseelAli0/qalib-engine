@@ -178,6 +178,27 @@ export async function createTenantWithWizard(params: {
   return created
 }
 
+export async function updateTenantMeta(params: {
+  tenantId: string
+  name?: string
+  status?: 'active' | 'inactive' | 'suspended'
+}): Promise<Tenant> {
+  const client = requireClient()
+  const patch: Record<string, unknown> = {}
+  if (params.name && params.name.trim().length >= 2) patch.name = params.name.trim()
+  if (params.status) patch.status = params.status
+
+  const { data, error } = await client
+    .from('tenants')
+    .update(patch)
+    .eq('id', params.tenantId)
+    .select('id, slug, name, status, created_at')
+    .single()
+
+  if (error) throw error
+  return data as Tenant
+}
+
 export async function fetchTenantConfig(
   tenantId: string,
 ): Promise<TenantConfig | null> {

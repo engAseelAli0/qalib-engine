@@ -39,12 +39,17 @@ import { ScreenBuilderView } from './components/ScreenBuilderView'
 import { SubmissionsView } from './components/SubmissionsView'
 import { TeamMembersView } from './components/TeamMembersView'
 import { ToastStack, type ToastItem, type ToastVariant } from './components/Toast'
+import { AiSettingsModal } from './components/AiSettingsModal'
+import { AiAssistantDrawer } from './components/AiAssistantDrawer'
+import { loadAiSettings, type AiSettings } from './lib/aiSettings'
 
 const LAST_TENANT_STORAGE_KEY = 'qalib_dashboard_last_tenant_id'
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
+  const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings())
+  const [aiSettingsOpen, setAiSettingsOpen] = useState(false)
 
   const [tenants, setTenants] = useState<Tenant[]>([])
   const [tenantsLoading, setTenantsLoading] = useState(false)
@@ -234,6 +239,7 @@ export default function App() {
           setActiveTenantId(id)
         }}
         onOpenCreateTenant={() => setWizardOpen(true)}
+        onOpenAiSettings={() => setAiSettingsOpen(true)}
         onLogout={handleLogout}
       >
         {activeSection === 'tenants' || !activeTenant ? (
@@ -445,6 +451,59 @@ export default function App() {
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
         onCreate={handleCreateTenantWizard}
+      />
+
+      <AiAssistantDrawer
+        settings={aiSettings}
+        context={{
+          tenants,
+          activeTenant,
+          config,
+          screens,
+        }}
+        onUpdateSettings={setAiSettings}
+        onOpenSettings={() => setAiSettingsOpen(true)}
+        onSyncWorkspace={async (targetTenantId, isNewTenant) => {
+          if (isNewTenant && session.user.id) {
+            const list = await fetchMemberTenants(session.user.id)
+            setTenants(list)
+            if (targetTenantId) {
+              setActiveTenantId(targetTenantId)
+              setActiveSection('screens')
+              await loadTenantData(targetTenantId)
+            }
+          } else if (targetTenantId) {
+            await loadTenantData(targetTenantId)
+          }
+          pushToast('تمت مزامنة التعديلات مع لوحة التحكم.', 'success')
+        }}
+        onPublishScreens={async (screenIds) => {
+          if (!activeTenant) return
+          const freshScreens = await fetchTenantScreens(activeTenant.id)
+          for (const sid of screenIds) {
+            const scr = freshScreens.find((s) => s.id === sid)
+            if (!scr) continue
+            await publishScreen({
+              screenId: scr.id,
+              title: scr.title,
+              routeKey: scr.route_key,
+              draftJson: scr.draft_json,
+              currentVersion: scr.version,
+            })
+          }
+          await loadTenantData(activeTenant.id)
+          pushToast('تم نشر جميع الشاشات المعدّلة وتحديث التطبيق مباشرة.', 'success')
+        }}
+      />
+
+      <AiSettingsModal
+        open={aiSettingsOpen}
+        settings={aiSettings}
+        onClose={() => setAiSettingsOpen(false)}
+        onSaved={(next) => {
+          setAiSettings(next)
+          pushToast('تم حفظ إعدادات الذكاء الاصطناعي محلياً.', 'success')
+        }}
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
