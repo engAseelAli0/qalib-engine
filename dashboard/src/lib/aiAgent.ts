@@ -1,6 +1,7 @@
 import {
   FALLBACK_MODELS,
   getActiveModelName,
+  loadCachedGeminiModels,
   saveCachedGeminiModels,
   type AiSettings,
   type GeminiModelInfo,
@@ -173,7 +174,7 @@ async function callGeminiWithTools(params: {
   includeTools: boolean
 }): Promise<
   | { ok: true; content: GeminiContent }
-  | { ok: false; status: number; message: string }
+  | { ok: false; status: number; errorStatus?: string; message: string }
 > {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     params.model,
@@ -205,13 +206,17 @@ async function callGeminiWithTools(params: {
 
   if (!res.ok) {
     let errText = `HTTP ${res.status}`
+    let errStatus: string | undefined
     try {
-      const errJson = (await res.json()) as { error?: { message?: string } }
+      const errJson = (await res.json()) as {
+        error?: { message?: string; status?: string }
+      }
       if (errJson?.error?.message) errText = errJson.error.message
+      if (errJson?.error?.status) errStatus = errJson.error.status
     } catch {
       // ignore
     }
-    return { ok: false, status: res.status, message: errText }
+    return { ok: false, status: res.status, errorStatus: errStatus, message: errText }
   }
 
   const data = (await res.json()) as {
@@ -226,6 +231,64 @@ async function callGeminiWithTools(params: {
     }
   }
   return { ok: true, content }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function classifyFallbackReason(err: {
+  status: number
+  errorStatus?: string
+  message: string
+}): 'overloaded' | 'unavailable_model' | null {
+  const combined = `${err.errorStatus ?? ''} ${err.message}`
+  if (
+    err.status === 503 ||
+    err.status === 429 ||
+    /high demand|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|too many requests|rate limit/i.test(
+      combined,
+    )
+  ) {
+    return 'overloaded'
+  }
+  if (
+    err.status === 404 ||
+    /not found|no longer available|deprecated|no longer supported|not supported/i.test(
+      combined,
+    )
+  ) {
+    return 'unavailable_model'
+  }
+  return null
+}
+
+async function pickAlternateModel(
+  activeModel: string,
+  errorMessage: string,
+  apiKey: string,
+): Promise<string> {
+  const suggestedMatch = errorMessage.match(/models\/([a-z0-9.-]+)/i)
+  if (suggestedMatch?.[1] && suggestedMatch[1] !== activeModel) {
+    return suggestedMatch[1]
+  }
+
+  const cached = loadCachedGeminiModels()
+  const fromCached = cached.find((m) => m.id !== activeModel)
+  if (fromCached) return fromCached.id
+
+  const fromPresets = FALLBACK_MODELS.find((m) => m !== activeModel)
+  if (fromPresets) return fromPresets
+
+  try {
+    const liveModels = await fetchAvailableGeminiModels(apiKey)
+    const fromLive = liveModels.find((m) => m.id !== activeModel)
+    if (fromLive) return fromLive.id
+  } catch {
+    // keep default fallback
+  }
+
+  return 'gemini-3.5-flash-lite'
 }
 
 export async function runMultiStepAiAgent(params: {
@@ -306,30 +369,34 @@ export async function runMultiStepAiAgent(params: {
       includeTools: true,
     })
 
-    // Automatic 1-time fallback if 404 or retired/unavailable model
-    const isModelUnavailable =
-      !response.ok &&
-      (response.status === 404 ||
-        /not found|no longer available|deprecated|no longer supported|not supported/i.test(
-          response.message,
-        ))
+    // Automatic 1-time fallback on 503, 429, high demand / UNAVAILABLE / RESOURCE_EXHAUSTED, or 404
+    const fallbackReason = !response.ok
+      ? classifyFallbackReason(response)
+      : null
 
-    if (!response.ok && isModelUnavailable && !usedFallback) {
-      const suggestedMatch = response.message.match(/models\/([a-z0-9.-]+)/i)
-      let fallbackModel =
-        suggestedMatch?.[1] && suggestedMatch[1] !== activeModel
-          ? suggestedMatch[1]
-          : FALLBACK_MODELS.find((m) => m !== activeModel) ??
-            'gemini-3.5-flash-lite'
+    if (!response.ok && fallbackReason && !usedFallback) {
+      const fallbackModel = await pickAlternateModel(
+        activeModel,
+        response.message,
+        apiKey,
+      )
 
-      if (fallbackModel === activeModel) {
-        try {
-          const liveModels = await fetchAvailableGeminiModels(apiKey)
-          const candidate = liveModels.find((m) => m.id !== activeModel)
-          if (candidate) fallbackModel = candidate.id
-        } catch {
-          // keep fallback
-        }
+      const fallbackStepId = `step_fallback_${stepNum}_${Date.now()}`
+      const noticeLabel =
+        fallbackReason === 'overloaded'
+          ? `الموديل مزدحم (${response.status})، جاري التبديل لموديل بديل (${fallbackModel})...`
+          : `النموذج غير متاح، جاري التبديل إلى (${fallbackModel})...`
+
+      liveSteps.push({
+        id: fallbackStepId,
+        toolName: 'model_fallback',
+        label: noticeLabel,
+        status: 'running',
+      })
+      params.onStepsChange([...liveSteps])
+
+      if (fallbackReason === 'overloaded') {
+        await delay(1500)
       }
 
       activeModel = fallbackModel
@@ -340,6 +407,19 @@ export async function runMultiStepAiAgent(params: {
         contents,
         includeTools: true,
       })
+
+      const fIdx = liveSteps.findIndex((s) => s.id === fallbackStepId)
+      if (fIdx >= 0) {
+        liveSteps[fIdx] = {
+          ...liveSteps[fIdx],
+          label: response.ok
+            ? `تم التبديل بنجاح إلى الموديل البديل (${activeModel})`
+            : `تعذر الاتصال أيضاً بالموديل البديل (${activeModel})`,
+          status: response.ok ? 'done' : 'error',
+          detail: response.ok ? undefined : response.message,
+        }
+        params.onStepsChange([...liveSteps])
+      }
     }
 
     if (!response.ok) {
@@ -352,9 +432,24 @@ export async function runMultiStepAiAgent(params: {
           `مفتاح Gemini API غير صالح أو لا يملك الصلاحية (${response.status}): ${response.message}`,
         )
       }
-      if (response.status === 429) {
+      if (
+        response.status === 429 ||
+        /RESOURCE_EXHAUSTED/i.test(
+          `${response.errorStatus ?? ''} ${response.message}`,
+        )
+      ) {
         throw new Error(
           'تم تجاوز حد الاستخدام المجاني المؤقت لـ Gemini API (429). انتظر قليلاً ثم أعد المحاولة.',
+        )
+      }
+      if (
+        response.status === 503 ||
+        /high demand|UNAVAILABLE/i.test(
+          `${response.errorStatus ?? ''} ${response.message}`,
+        )
+      ) {
+        throw new Error(
+          `الخادم مزدحم مؤقتاً (${response.status}) حتى بعد التبديل للموديل البديل (${activeModel}). أعد المحاولة بعد لحظات.`,
         )
       }
       throw new Error(
