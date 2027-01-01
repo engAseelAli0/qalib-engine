@@ -133,29 +133,110 @@ export interface ToolExecutionOutput {
   error?: string
 }
 
-function validateAndSanitizeComponents(raw: unknown): {
-  ok: true
-  blocks: SduiBlock[]
-} | { ok: false; error: string } {
+export const PRIMARY_ALLOWED_COMPONENTS = [
+  'floating_hero',
+  'bento_grid',
+  'story_strip',
+  'editorial_list',
+  'category_tabs',
+  'hero_banner',
+  'banner_slider',
+  'text_block',
+  'card_list',
+  'searchable_list',
+  'action_buttons',
+  'form',
+  'info_card',
+  'spacer',
+  'divider',
+] as const
+
+const COMPONENT_REQUIRED_FIELDS: Record<string, string> = {
+  floating_hero: 'props: { title (string), eyebrow?, subtitle?, image_url?, background_color?, cta_label?, cta_action? }',
+  bento_grid: 'props: { title?, cells: Array<{ id, span: "full"|"half"|"tall", title, subtitle?, meta?, icon?, image_url?, action? }> (غير فارغة) }',
+  story_strip: 'props: { style?: "circle"|"card", items: Array<{ id, label, badge?, icon?, image_url?, action? }> (غير فارغة) }',
+  editorial_list: 'props: { title?, items: Array<{ id, title, subtitle?, price?, tag?, action? }> (غير فارغة) }',
+  category_tabs: 'props: { title?, tabs: Array<{ id, label, items: Array<{ id, title, subtitle?, price?, action? }> }> (غير فارغة) }',
+  hero_banner: 'props: { title (string), variant?: "overlay"|"split"|"minimal", badge?, subtitle?, image_url?, background_color?, text_color?, cta_label?, cta_action? }',
+  banner_slider: 'props: { variant?: "full_width"|"card_carousel", height?, slides: Array<{ id, title, subtitle?, image_url?, background_color?, action? }> (غير فارغة) }',
+  text_block: 'props: { title?, body?, size?: "sm"|"md"|"lg", align?: "start"|"center"|"end" }',
+  card_list: 'props: { variant?: "list_tile"|"grid_2"|"horizontal", title?, items: Array<{ id, title, price?, badge?, description?, image_url?, action? }> (غير فارغة) }',
+  searchable_list: 'props: { title?, placeholder?, categories?: string[], items: Array<{ id, title, subtitle?, category?, trailing?, action? }> }',
+  action_buttons: 'props: { variant?: "grid"|"pills"|"stacked", title?, buttons: Array<{ id, label, action_type: "navigate"|"whatsapp"|"tel"|"url", target, variant?: "primary"|"secondary" }> (غير فارغة) }',
+  form: 'props: { variant?: "outlined"|"filled"|"compact", form_id, title?, submit_label?, success_message?, fields: Array<{ name, label, type: "text"|"phone"|"email"|"number"|"textarea"|"select"|"date", required?, placeholder?, options? (مطلوبة لـ select) }> (غير فارغة) }',
+  dynamic_form: 'نفس حقول مكون form',
+  info_card: 'props: { title, description?, icon?, badge?, variant?: "tinted"|"outlined" }',
+  spacer: 'props: { height?: number }',
+  divider: 'props: { label?, thickness?: number }',
+}
+
+export interface ComponentValidationFailure {
+  ok: false
+  error: string
+  errors: string[]
+  details: {
+    errors: string[]
+    allowed_components: string[]
+    required_fields: Record<string, string>
+    hint: string
+  }
+}
+
+function validateAndSanitizeComponents(raw: unknown):
+  | { ok: true; blocks: SduiBlock[] }
+  | ComponentValidationFailure {
+  const buildFailure = (
+    errors: string[],
+    failedTypes: Set<string>,
+  ): ComponentValidationFailure => {
+    const required_fields: Record<string, string> = {}
+    for (const t of failedTypes) {
+      if (COMPONENT_REQUIRED_FIELDS[t]) {
+        required_fields[t] = COMPONENT_REQUIRED_FIELDS[t]
+      }
+    }
+    return {
+      ok: false,
+      error: errors.join(' | '),
+      errors,
+      details: {
+        errors,
+        allowed_components: [...PRIMARY_ALLOWED_COMPONENTS],
+        required_fields,
+        hint: 'استخدم فقط المكونات المسموحة في allowed_components واستوفِ الحقول المطلوبة في required_fields. إذا طلب المستخدم ميزة غير موجودة (مثل Calendar أو Charts أو Timer)، مثّلها باستخدام bento_grid أو editorial_list أو category_tabs أو form.',
+      },
+    }
+  }
+
   if (!Array.isArray(raw)) {
-    return { ok: false, error: 'يجب أن تكون components مصفوفة (Array) من المكونات.' }
+    return buildFailure(
+      ['يجب أن تكون components مصفوفة (Array) من المكونات.'],
+      new Set<string>(),
+    )
   }
 
   const blocks: SduiBlock[] = []
   const seenIds = new Set<string>()
+  const errors: string[] = []
+  const failedTypes = new Set<string>()
 
   for (let i = 0; i < raw.length; i++) {
     const item = raw[i]
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      return { ok: false, error: `المكون رقم ${i + 1} ليس كائناً صالحاً.` }
+      errors.push(`المكون رقم ${i + 1}: ليس كائناً صالحاً (Object).`)
+      continue
     }
     const obj = item as Record<string, unknown>
     const type = String(obj.type ?? '').trim().toLowerCase()
+    if (!type) {
+      errors.push(`المكون رقم ${i + 1}: حقل type مفقود أو فارغ.`)
+      continue
+    }
     if (!SUPPORTED_SET.has(type)) {
-      return {
-        ok: false,
-        error: `نوع المكون "${type}" غير مدعوم. الأنواع المدعومة فقط: ${SUPPORTED_BLOCK_TYPES.slice(0, 10).join(', ')}.`,
-      }
+      errors.push(
+        `المكون رقم ${i + 1} ("${type}"): نوع غير مدعوم. استبدله بأحد المكونات المدعومة فقط.`,
+      )
+      continue
     }
 
     const props =
@@ -163,39 +244,49 @@ function validateAndSanitizeComponents(raw: unknown): {
         ? ({ ...(obj.props as Record<string, unknown>) } as Record<string, unknown>)
         : {}
 
+    const prevErrCount = errors.length
+
     // Strict per-block validation so broken blocks never reach Supabase
     if (type === 'form' || type === 'dynamic_form') {
       const fields = props.fields
       if (!Array.isArray(fields) || fields.length === 0) {
-        return {
-          ok: false,
-          error: `مكون "${type}" رقم ${i + 1} يجب أن يحتوي على مصفوفة fields غير فارغة.`,
-        }
-      }
-      for (let fIdx = 0; fIdx < fields.length; fIdx++) {
-        const f = fields[fIdx] as Record<string, unknown> | null
-        if (!f || typeof f !== 'object') {
-          return { ok: false, error: `الحقل رقم ${fIdx + 1} في النموذج غير صالح.` }
-        }
-        const fName = String(f.name ?? '').trim()
-        const fLabel = String(f.label ?? '').trim()
-        const fType = String(f.type ?? 'text').trim().toLowerCase()
-        if (!fName || !fLabel) {
-          return {
-            ok: false,
-            error: `الحقل رقم ${fIdx + 1} في النموذج يفتقد إلى name أو label.`,
+        errors.push(
+          `المكون رقم ${i + 1} (${type}): الحقل المطلوب props.fields مفقود أو فارغ.`,
+        )
+        failedTypes.add('form')
+      } else {
+        for (let fIdx = 0; fIdx < fields.length; fIdx++) {
+          const f = fields[fIdx] as Record<string, unknown> | null
+          if (!f || typeof f !== 'object') {
+            errors.push(
+              `المكون رقم ${i + 1} (${type}): الحقل رقم ${fIdx + 1} في fields ليس كائناً صالحاً.`,
+            )
+            failedTypes.add('form')
+            continue
           }
-        }
-        if (!VALID_FIELD_TYPES.has(fType)) {
-          return {
-            ok: false,
-            error: `نوع الحقل "${fType}" غير مدعوم في النموذج. المدعوم: text, phone, email, number, textarea, select, date.`,
+          const fName = String(f.name ?? '').trim()
+          const fLabel = String(f.label ?? '').trim()
+          const fType = String(f.type ?? 'text').trim().toLowerCase()
+          if (!fName || !fLabel) {
+            errors.push(
+              `المكون رقم ${i + 1} (${type}): الحقل رقم ${fIdx + 1} يفتقد إلى name أو label.`,
+            )
+            failedTypes.add('form')
           }
-        }
-        if (fType === 'select' && (!Array.isArray(f.options) || f.options.length === 0)) {
-          return {
-            ok: false,
-            error: `حقل القائمة "${fLabel}" (select) يجب أن يحتوي على options غير فارغة.`,
+          if (!VALID_FIELD_TYPES.has(fType)) {
+            errors.push(
+              `المكون رقم ${i + 1} (${type}): نوع الحقل "${fType}" غير مدعوم (المدعوم: text, phone, email, number, textarea, select, date).`,
+            )
+            failedTypes.add('form')
+          }
+          if (
+            fType === 'select' &&
+            (!Array.isArray(f.options) || f.options.length === 0)
+          ) {
+            errors.push(
+              `المكون رقم ${i + 1} (${type}): حقل القائمة "${fLabel || fName}" (select) يفتقد إلى مصفوفة options غير فارغة.`,
+            )
+            failedTypes.add('form')
           }
         }
       }
@@ -203,65 +294,70 @@ function validateAndSanitizeComponents(raw: unknown): {
 
     if (type === 'action_buttons') {
       if (!Array.isArray(props.buttons) || props.buttons.length === 0) {
-        return {
-          ok: false,
-          error: `مكون action_buttons رقم ${i + 1} يجب أن يحتوي على مصفوفة buttons غير فارغة.`,
-        }
+        errors.push(
+          `المكون رقم ${i + 1} (action_buttons): الحقل المطلوب props.buttons مفقود أو فارغ.`,
+        )
+        failedTypes.add('action_buttons')
       }
     }
 
     if (type === 'banner_slider') {
       if (!Array.isArray(props.slides) || props.slides.length === 0) {
-        return {
-          ok: false,
-          error: `مكون banner_slider رقم ${i + 1} يجب أن يحتوي على مصفوفة slides غير فارغة.`,
-        }
+        errors.push(
+          `المكون رقم ${i + 1} (banner_slider): الحقل المطلوب props.slides مفقود أو فارغ.`,
+        )
+        failedTypes.add('banner_slider')
       }
     }
 
     if (type === 'card_list') {
       if (!Array.isArray(props.items) || props.items.length === 0) {
-        return {
-          ok: false,
-          error: `مكون card_list رقم ${i + 1} يجب أن يحتوي على مصفوفة items غير فارغة.`,
-        }
+        errors.push(
+          `المكون رقم ${i + 1} (card_list): الحقل المطلوب props.items مفقود أو فارغ.`,
+        )
+        failedTypes.add('card_list')
       }
     }
 
     if (type === 'bento_grid') {
       if (!Array.isArray(props.cells) || props.cells.length === 0) {
-        return {
-          ok: false,
-          error: `مكون bento_grid رقم ${i + 1} يجب أن يحتوي على مصفوفة cells غير فارغة.`,
-        }
+        errors.push(
+          `المكون رقم ${i + 1} (bento_grid): الحقل المطلوب props.cells مفقود أو فارغ.`,
+        )
+        failedTypes.add('bento_grid')
       }
     }
 
     if (type === 'story_strip' || type === 'editorial_list') {
       if (!Array.isArray(props.items) || props.items.length === 0) {
-        return {
-          ok: false,
-          error: `مكون ${type} رقم ${i + 1} يجب أن يحتوي على مصفوفة items غير فارغة.`,
-        }
+        errors.push(
+          `المكون رقم ${i + 1} (${type}): الحقل المطلوب props.items مفقود أو فارغ.`,
+        )
+        failedTypes.add(type)
       }
     }
 
     if (type === 'category_tabs') {
       if (!Array.isArray(props.tabs) || props.tabs.length === 0) {
-        return {
-          ok: false,
-          error: `مكون category_tabs رقم ${i + 1} يجب أن يحتوي على مصفوفة tabs غير فارغة.`,
-        }
+        errors.push(
+          `المكون رقم ${i + 1} (category_tabs): الحقل المطلوب props.tabs مفقود أو فارغ.`,
+        )
+        failedTypes.add('category_tabs')
       }
     }
 
-    let id = String(obj.id ?? '').trim()
-    if (!id || seenIds.has(id)) {
-      id = generateBlockId(type)
+    if (errors.length === prevErrCount) {
+      let id = String(obj.id ?? '').trim()
+      if (!id || seenIds.has(id)) {
+        id = generateBlockId(type)
+      }
+      seenIds.add(id)
+      blocks.push({ id, type, props })
     }
-    seenIds.add(id)
+  }
 
-    blocks.push({ id, type, props })
+  if (errors.length > 0) {
+    return buildFailure(errors, failedTypes)
   }
 
   return { ok: true, blocks }
@@ -795,8 +891,9 @@ export async function executeAgentToolCall(
         if (!validated.ok) {
           return {
             ok: false,
-            labelAr: `فشل التحقق من مكونات /${slug}`,
+            labelAr: `فشل التحقق من مكونات /${slug}: ${validated.errors[0]}`,
             error: validated.error,
+            data: validated.details,
           }
         }
 
@@ -949,7 +1046,12 @@ export async function executeAgentToolCall(
         }
         const validated = validateAndSanitizeComponents(args.components)
         if (!validated.ok) {
-          return { ok: false, labelAr: 'خطأ في بنية المكونات', error: validated.error }
+          return {
+            ok: false,
+            labelAr: `فشل التحقق من مكونات /${existing.route_key}: ${validated.errors[0]}`,
+            error: validated.error,
+            data: validated.details,
+          }
         }
 
         await ensureUndoSnapshot(ctx, existing.tenant_id)
@@ -1040,7 +1142,12 @@ export async function executeAgentToolCall(
         }
         const validated = validateAndSanitizeComponents([args.component])
         if (!validated.ok) {
-          return { ok: false, labelAr: 'مكون غير صالح', error: validated.error }
+          return {
+            ok: false,
+            labelAr: `مكون غير صالح في /${existing.route_key}: ${validated.errors[0]}`,
+            error: validated.error,
+            data: validated.details,
+          }
         }
 
         await ensureUndoSnapshot(ctx, existing.tenant_id)
@@ -1095,7 +1202,12 @@ export async function executeAgentToolCall(
         }
         const validated = validateAndSanitizeComponents([updatedBlock])
         if (!validated.ok) {
-          return { ok: false, labelAr: 'خطأ في تعديل المكون', error: validated.error }
+          return {
+            ok: false,
+            labelAr: `خطأ في تعديل المكون ${componentId}: ${validated.errors[0]}`,
+            error: validated.error,
+            data: validated.details,
+          }
         }
 
         await ensureUndoSnapshot(ctx, existing.tenant_id)

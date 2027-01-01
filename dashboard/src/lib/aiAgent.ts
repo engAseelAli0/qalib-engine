@@ -359,6 +359,7 @@ export async function runMultiStepAiAgent(params: {
   }
 
   const liveSteps: AgentLiveStep[] = []
+  const failedCallCounts = new Map<string, number>()
   let finalText = ''
 
   for (let stepNum = 0; stepNum < MAX_AGENT_STEPS; stepNum++) {
@@ -483,6 +484,37 @@ export async function runMultiStepAiAgent(params: {
     for (const fc of functionCalls) {
       const args =
         fc.args && typeof fc.args === 'object' ? fc.args : {}
+      const callSignature = `${fc.name}::${JSON.stringify(args)}`
+      const priorFailures = failedCallCounts.get(callSignature) ?? 0
+
+      if (priorFailures >= 2) {
+        const blockedMsg = `تم إيقاف تكرار الاستدعاء الفاشل (${fc.name}) بعد محاولتين متتاليتين بنفس المعطيات.`
+        liveSteps.push({
+          id: `step_blocked_${stepNum}_${liveSteps.length}`,
+          toolName: fc.name,
+          label: blockedMsg,
+          status: 'error',
+          detail:
+            'توقف عن إعادة نفس الطلب؛ استخدم فقط المكونات المسموحة أو أبلغ المستخدم.',
+        })
+        params.onStepsChange([...liveSteps])
+        toolCtx.failedItems.push(blockedMsg)
+
+        responseParts.push({
+          functionResponse: {
+            name: fc.name,
+            response: {
+              ok: false,
+              error: blockedMsg,
+              stop_retrying: true,
+              instruction:
+                'ممنوع تكرار نفس الاستدعاء الفاشل. عدّل المكونات لتطابق allowed_components و required_fields أو أنهِ المهمة بملخص واضح للمستخدم.',
+            },
+          },
+        })
+        continue
+      }
+
       const stepId = `step_${stepNum}_${liveSteps.length}`
       const runningStep: AgentLiveStep = {
         id: stepId,
@@ -495,6 +527,10 @@ export async function runMultiStepAiAgent(params: {
 
       const execOut = await executeAgentToolCall(fc.name, args, toolCtx)
 
+      if (!execOut.ok) {
+        failedCallCounts.set(callSignature, priorFailures + 1)
+      }
+
       const idx = liveSteps.findIndex((s) => s.id === stepId)
       if (idx >= 0) {
         liveSteps[idx] = {
@@ -506,12 +542,23 @@ export async function runMultiStepAiAgent(params: {
         params.onStepsChange([...liveSteps])
       }
 
+      const structuredErrorFields =
+        !execOut.ok &&
+        execOut.data &&
+        typeof execOut.data === 'object' &&
+        !Array.isArray(execOut.data)
+          ? (execOut.data as Record<string, unknown>)
+          : {}
+
       responseParts.push({
         functionResponse: {
           name: fc.name,
           response: {
             ok: execOut.ok,
-            ...(execOut.data !== undefined ? { result: execOut.data } : {}),
+            ...(execOut.ok && execOut.data !== undefined
+              ? { result: execOut.data }
+              : {}),
+            ...(!execOut.ok ? structuredErrorFields : {}),
             ...(execOut.error ? { error: execOut.error } : {}),
           },
         },

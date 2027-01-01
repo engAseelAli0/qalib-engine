@@ -625,15 +625,22 @@ export function AiAssistantDrawer({
                           ) : (
                             <AlertCircle className="h-3 w-3 text-red-600 shrink-0 mt-0.5" />
                           )}
-                          <span
-                            className={
-                              s.status === 'error'
-                                ? 'text-red-700'
-                                : 'text-zinc-700'
-                            }
-                          >
-                            {s.label}
-                          </span>
+                          <div className="min-w-0 flex-1">
+                            <span
+                              className={
+                                s.status === 'error'
+                                  ? 'text-red-700 font-medium'
+                                  : 'text-zinc-700'
+                              }
+                            >
+                              {s.label}
+                            </span>
+                            {s.detail && (
+                              <p className="mt-0.5 text-[10px] text-red-600 leading-relaxed break-words">
+                                {s.detail}
+                              </p>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>
